@@ -25,7 +25,7 @@
  *              daftar '<nama>_hapus' = pilihan yang disembunyiin, mis. tim_hapus = orang yang dihapus dari daftar)
  */
 const TZ = 'Asia/Jakarta';
-const SCRIPT_VER = 15; // kalender pakai fitur baru (cek bentrok, preview per kolom) cuma kalau versi ini >= 2
+const SCRIPT_VER = 16; // kalender pakai fitur baru (cek bentrok, preview per kolom) cuma kalau versi ini >= 2
 const JENIS = { carousel: 'Desain', short: 'Video Pendek', long: 'Video Panjang', story: 'Story' };
 
 // key di kalender  ->  nama header di sheet
@@ -613,6 +613,34 @@ function sowDelete_(id) {
 //                        GH_DISPATCH_REPO  = oqaja/ops-pipeline-core (boleh kosong, default itu)
 // CATATAN nggak disentuh — itu tempat automation nulis hasil/errornya.
 const UPLOAD_PF = { YT: 'content-acc-yt', TT: 'content-acc-tt', IG: { SP: 'content-acc-ig-sp', NSP: 'content-acc-ig-nsp', FP: 'content-acc-ig-fp' } };
+// ===================== STATUS DIUBAH KE "Acc" DARI KALENDER → COLEK PREFLIGHT =====================
+// Edit dari kalender ditulis lewat script, jadi trigger onEdit (TriggerAccGithub.gs) di DASHBOARD nggak kepicu.
+// Gantinya: tiap STATUS YT/IG/TT yang disimpan jadi "Acc", kirim event content-acc-* ke ops-pipeline-core,
+// sama persis kayak onEdit. Preflight di sana yang ngecek kelengkapan (Acc -> Ready / Gagal).
+// Pakai GH_DISPATCH_TOKEN yang sama dengan "Upload sekarang". Gagal nyolek nggak bikin simpan gagal:
+// penyapu preflight (tiap ±10 menit) tetap bakal ngambil baris Acc-nya.
+function ghDispatch_(ev, payload) {
+  const pr = PropertiesService.getScriptProperties(), tok = pr.getProperty('GH_DISPATCH_TOKEN'), repo = pr.getProperty('GH_DISPATCH_REPO') || 'oqaja/ops-pipeline-core';
+  if (!tok) throw new Error('GH_DISPATCH_TOKEN belum diisi di Properti skrip Apps Script');
+  const r = UrlFetchApp.fetch('https://api.github.com/repos/' + repo + '/dispatches', { method: 'post', contentType: 'application/json', muteHttpExceptions: true,
+    headers: { Authorization: 'Bearer ' + tok, Accept: 'application/vnd.github+json', 'X-GitHub-Api-Version': '2022-11-28' },
+    payload: JSON.stringify({ event_type: ev, client_payload: payload || {} }) });
+  const code = r.getResponseCode();
+  if (code !== 204) throw new Error('HTTP ' + code + ': ' + r.getContentText().slice(0, 200));
+}
+function accFire_(sh, c, row, keys) {
+  const pfs = ['YT', 'IG', 'TT'].filter(function (pf) { return keys.indexOf('st' + pf) >= 0 && c['st' + pf]; });
+  if (!pfs.length) return;
+  const v = sh.getRange(row, 1, 1, c._width).getDisplayValues()[0], g = function (k) { return c[k] ? String(v[c[k] - 1]).trim() : ''; };
+  pfs.forEach(function (pf) {
+    if (g('st' + pf).toLowerCase() !== 'acc') return;
+    let ev = UPLOAD_PF[pf];
+    if (pf === 'IG') { ev = ev[g('akun').toUpperCase()]; if (!ev) return; } // akun tanpa automation IG: biar preflight sapuan yang nandain
+    try { ghDispatch_(ev, { from: 'timeline-kalender-acc' }); }
+    catch (err) { console.warn('accFire_ ' + ev + ' baris ' + row + ': ' + err); }
+  });
+}
+
 function uploadNow_(ref, pf) {
   pf = String(pf || '').toUpperCase();
   if (!UPLOAD_PF[pf]) throw new Error('upload_now: ' + (pf === 'FB' ? 'Facebook belum diurus automation, upload manual dulu' : 'platform tidak dikenal'));
@@ -954,6 +982,7 @@ function kkUpdate_(ref, changes, prev, force) {
   }
   keys.forEach(function (k) { sh.getRange(row, c[k]).setValue(kkVal_(k, changes[k])); });
   if (keys.indexOf('date') >= 0) kkDateFmt_(sh, row, c);
+  accFire_(sh, c, row, keys);
   return row;
 }
 // tanggal ditulis "yyyy-MM-dd" → Sheets ikut pakai format itu; samain ke format kolom TANGGAL (01-Nov-2026)
@@ -969,6 +998,7 @@ function kkAdd_(it) {
   const row = sh.getLastRow();
   kkDateFmt_(sh, row, c);
   kkMarkBank_(sh, row, it.bankId);
+  accFire_(sh, c, row, Object.keys(KK).filter(function (k) { return it[k] != null && it[k] !== ''; }));
   return row;
 }
 function kkDelete_(ref) {
