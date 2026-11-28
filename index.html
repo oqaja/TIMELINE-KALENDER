@@ -500,7 +500,7 @@ svg.off .rm-t.sm{font-size:15px}
 .pc{display:inline-flex;align-items:center;gap:5px;font-size:11px;font-weight:700;font-family:ui-monospace,Menlo,monospace;padding:2px 7px 2px 2px;border-radius:999px;background:#eee;color:#555;white-space:nowrap}
 .pc i{font-style:normal;font-family:var(--body);font-size:9px;padding:2px 5px;border-radius:999px;min-width:22px}
 .pc em{font-style:normal;font-family:var(--body);font-weight:700}
-.pc.Uploaded{background:#d4edbc;color:#11734b}.pc.Scheduled{background:#dbe6ff;color:#1d3f8f}.pc.Acc{background:#fff1c2;color:#7a5a00}.pc.Gagal{background:#ffcfc9;color:#b10202}
+.pc.Uploaded{background:#d4edbc;color:#11734b}.pc.Scheduled{background:#dbe6ff;color:#1d3f8f}.pc.Acc{background:#fff1c2;color:#7a5a00}.pc.Ready{background:#e8dcff;color:#5b2a9e}.pc.Gagal{background:#ffcfc9;color:#b10202}
 .slot{display:grid;grid-template-columns:64px 44px 1fr auto auto;gap:10px;align-items:center;padding:10px 8px;border-top:1px solid var(--line);cursor:pointer}
 .slot:hover{background:#faf9f6}
 .slot .jm{font-family:ui-monospace,Menlo,monospace;font-weight:700;font-size:15px}
@@ -513,7 +513,7 @@ svg.off .rm-t.sm{font-size:15px}
 .slot .ak{font-size:12px;font-weight:700;color:#555}
 .akm{display:none;font-weight:700;color:#555}
 .st{font-size:11px;font-weight:700;padding:4px 9px;border-radius:999px;white-space:nowrap}
-.st.Uploaded{background:#d4edbc;color:#11734b}.st.Scheduled{background:#dbe6ff;color:#1d3f8f}.st.Acc{background:#fff1c2;color:#7a5a00}.st.Gagal{background:#ffcfc9;color:#b10202}.st.none{background:#eee;color:#777}
+.st.Uploaded{background:#d4edbc;color:#11734b}.st.Scheduled{background:#dbe6ff;color:#1d3f8f}.st.Acc{background:#fff1c2;color:#7a5a00}.st.Ready{background:#e8dcff;color:#5b2a9e}.st.Gagal{background:#ffcfc9;color:#b10202}.st.none{background:#eee;color:#777}
 .slot.past .jm{color:#999}
 .nowline{border-top:2px solid #ff4d2e;position:relative;margin:2px 0}
 .nowline span{position:absolute;right:0;top:-10px;background:#ff4d2e;color:#fff;font-size:10px;font-weight:800;padding:1px 6px;border-radius:999px}
@@ -593,7 +593,7 @@ const OPT={
   segmen:['Bedah Sepatu','Detective Shoe','Tierlist/Rekomendasi','Liputan','Versus','Info A1','Stitch N/S','BAP','Cutting','Running','Outdoor','Basket','Kulit/Boots','Sneakers','Voli','Safety','Tactical'],
   tim:['April','Robbi','Budi','Bimar','Yuli','Oky','Umi','Dimas','Herry','Prana'],
   cek:['✅','❌'],
-  status:['Acc','Scheduled','Uploaded','Gagal'],
+  status:['Acc','Ready','Scheduled','Uploaded','Gagal'], // Ready = lolos cek kelengkapan (preflight), nunggu diupload
   jam:Array.from({length:96},(_,i)=>String(Math.floor(i/4)).padStart(2,'0')+'.'+String(i%4*15).padStart(2,'0'))
 };
 const BRAND_LIST=['Startinnglane','Brodo','Unerd','Ortuseight','910','Mills','Weidenmann','Hijack/Akross','Ardiles','Patrobas','Azawear','DBL Media','Spenco','Gumi','Andre Anthony','Geoff Max','Anta','1489','Mario Minardi','Compass','Startstruck','Koku Footwear','Fordive','Humblezing','Erajaya','3Second','Kanky','UNKL347','Stayhoops','DSL','Bodypack','Kluk','Porto X','Outdoor pro & adv','Brooks','Eiger','Footstep','Gahalu','Hoka','Fixch','Ballerbro','Evil','Aerostreet','Portee',"Don's original",'Brisleblack','Barbatos','Piero','Erke','Topscore','Blibli','Guardbasket','Cartenz','Vionic Insole'];
@@ -980,7 +980,7 @@ function renderDay(){
       <button id="dvAdd" class="primary">+ Tambah konten</button></div>
     <div class="dv-sum"><span>${rows.length} konten</span>
       ${cnt('Uploaded')?`<span class="st Uploaded">Uploaded ${cnt('Uploaded')}</span>`:''}${cnt('Scheduled')?`<span class="st Scheduled">Scheduled ${cnt('Scheduled')}</span>`:''}
-      ${cnt('Acc')?`<span class="st Acc">Acc ${cnt('Acc')}</span>`:''}${cnt('Gagal')?`<span class="st Gagal">Gagal ${cnt('Gagal')}</span>`:''}${belum?`<span class="st none">Belum ada status ${belum}</span>`:''}</div>
+      ${cnt('Ready')?`<span class="st Ready">Ready ${cnt('Ready')}</span>`:''}${cnt('Acc')?`<span class="st Acc">Acc ${cnt('Acc')}</span>`:''}${cnt('Gagal')?`<span class="st Gagal">Gagal ${cnt('Gagal')}</span>`:''}${belum?`<span class="st none">Belum ada status ${belum}</span>`:''}</div>
     ${withJ.length?`<div class="dv-sec">Konten (urut jam upload pertama)</div>${html}`:''}
     ${noJ.length?`<div class="dv-sec">Belum ada jadwal upload (${noJ.length})</div>${noJ.map(row).join('')}`:''}
     ${!rows.length?'<div class="dv-empty">Nggak ada konten di tanggal ini.</div>':''}`;
@@ -1104,7 +1104,7 @@ const unowBtn=(c,sm)=>UPNOW_PF.includes(c)?`<button type="button" class="unow${s
 function gagalSec(it){const g=gagalPf(it);if(!g.length)return '';
   const note=String(it.catatan||'').trim().split('\n').filter(Boolean).slice(-2).join('\n');
   return `<div class="ugg" id="ugg"><div class="ugh">⚠ Upload gagal di ${g.join(', ')}</div>
-    <div class="ugs">Benerin dulu penyebabnya (file di SIAP UPLOAD, caption di Docs Master, dll), terus klik. Statusnya balik ke Acc dan automation langsung jalan.</div>
+    <div class="ugs">Benerin dulu penyebabnya (file di SIAP UPLOAD, caption di Docs Master, dll), terus klik. Statusnya balik ke Acc, dicek kelengkapannya dulu, terus automation jalan. Kalau masih ada yang kurang, balik Gagal dan alasannya ada di catatan.</div>
     ${note?`<div class="upn">${esc(note)}</div>`:''}<div class="ugb">${g.map(c=>unowBtn(c)).join('')}</div></div>`}
 async function uploadNow(it,pf,btn,after){
   if(!API){toast('Belum nyambung ke Sheet');return}
@@ -1688,7 +1688,7 @@ function renderStat(){
   const akuns=[...new Set(L.map(akunOf))].map(k=>({k,n:L.filter(i=>akunOf(i)===k).length})).sort((x,y)=>y.n-x.n);const maxA=Math.max(1,...akuns.map(x=>x.n));
   // platform
   const plat=PLAT2.map(([c,n])=>{const sl=L.filter(i=>String(i['jam'+c]||'').trim()||String(i['st'+c]||'').trim());const cnt=s=>sl.filter(i=>String(i['st'+c]||'').trim()===s).length;
-    return {c,n,tot:sl.length,up:cnt('Uploaded'),sch:cnt('Scheduled'),acc:cnt('Acc'),gg:cnt('Gagal'),bl:sl.filter(i=>!String(i['st'+c]||'').trim()).length}}).filter(p=>p.tot);
+    return {c,n,tot:sl.length,up:cnt('Uploaded'),sch:cnt('Scheduled'),rdy:cnt('Ready'),acc:cnt('Acc'),gg:cnt('Gagal'),bl:sl.filter(i=>!String(i['st'+c]||'').trim()).length}}).filter(p=>p.tot);
   // tim
   const ppl=[...new Set(tasks.map(x=>x.who))].map(w=>{const l=tasks.filter(x=>x.who===w);return {w,tot:l.length,d:l.filter(x=>x.done).length}}).sort((x,y)=>y.d-x.d||y.tot-x.tot);
   const star=ppl.filter(p=>p.d>0).sort((x,y)=>y.d-x.d||y.d/y.tot-x.d/x.tot)[0];
@@ -1715,7 +1715,7 @@ function renderStat(){
       <div class="card"><h3>Upload per platform</h3><div class="sub2">Bar hijau = udah Uploaded dari semua jadwal di platform itu</div>
         <div class="rows">${plat.map(p=>`<div class="pfr"><span class="pf ${p.c}" style="padding:4px 0">${p.c}</span>
           <span class="hr" style="grid-template-columns:1fr"><span class="tr" data-pf="${p.c}" data-st="Uploaded" data-tv="${p.up} dari ${p.tot} Uploaded" data-tl="${p.n} · klik buat lihat daftarnya"><i style="width:${pct(p.up,p.tot)}%;background:#0ca30c"></i></span></span><span class="vl" style="font-size:12px;font-weight:700;text-align:right">${p.up}/${p.tot}</span>
-          <span class="chipz">${p.sch?`<span data-pf="${p.c}" data-st="Scheduled">Scheduled ${p.sch}</span>`:''}${p.acc?`<span data-pf="${p.c}" data-st="Acc">Acc ${p.acc}</span>`:''}${p.bl?`<span data-pf="${p.c}" data-st="">Belum ${p.bl}</span>`:''}${p.gg?`<span class="gg" data-pf="${p.c}" data-st="Gagal">⚠ Gagal ${p.gg}</span>`:''}</span></div>`).join('')||'<div class="dv-empty">Belum ada jadwal upload.</div>'}</div></div>
+          <span class="chipz">${p.sch?`<span data-pf="${p.c}" data-st="Scheduled">Scheduled ${p.sch}</span>`:''}${p.rdy?`<span data-pf="${p.c}" data-st="Ready">Ready ${p.rdy}</span>`:''}${p.acc?`<span data-pf="${p.c}" data-st="Acc">Acc ${p.acc}</span>`:''}${p.bl?`<span data-pf="${p.c}" data-st="">Belum ${p.bl}</span>`:''}${p.gg?`<span class="gg" data-pf="${p.c}" data-st="Gagal">⚠ Gagal ${p.gg}</span>`:''}</span></div>`).join('')||'<div class="dv-empty">Belum ada jadwal upload.</div>'}</div></div>
       <div class="card"><h3>Papan tim</h3><div class="sub2">Tugas beres / total tugas dari peran di konten · 🔥 MVP = paling banyak beresin tugas</div>
         <div class="rows">${ppl.map(p=>`<div class="hr"><span class="nm">${esc(p.w)}${star&&star.w===p.w?'<span class="badge">🔥 MVP</span>':''}</span><span class="tr" data-tv="${p.d} dari ${p.tot} beres" data-tl="${esc(p.w)} · ${pct(p.d,p.tot)}%"><i style="width:${pct(p.d,p.tot)}%;background:#12a150"></i></span><span class="vl">${p.d}/${p.tot}</span></div>`).join('')||'<div class="dv-empty">Belum ada tugas.</div>'}</div></div>
       <div class="card"><h3>Brand tap-in teratas</h3><div class="sub2">Konten per brand (maks. 6)</div>
