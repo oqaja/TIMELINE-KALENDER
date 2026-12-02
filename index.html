@@ -421,6 +421,30 @@ svg.off .rm-t.sm{font-size:15px}
 .itbl td.n{text-align:right;font-variant-numeric:tabular-nums}
 .itbl tbody tr{cursor:pointer}.itbl tbody tr:hover{background:#f7f6f1}
 .imore{margin-top:10px;border:1px solid var(--line);background:var(--card);border-radius:99px;padding:7px 14px;font:inherit;font-size:13px;font-weight:700;cursor:pointer}
+.isi-hd{display:flex;align-items:center;justify-content:space-between;gap:8px}.isi-go{border:1px solid var(--line);background:#fff;border-radius:99px;padding:6px 12px;font:inherit;font-size:13px;font-weight:700;cursor:pointer;margin-top:8px}.isi-go:disabled{opacity:.6}
+.isib{margin-top:8px;display:grid;gap:10px}.isib:empty{display:none}
+.isi-w{background:#fff1c9;color:#6b4600;border-radius:10px;padding:8px 10px;font-size:12.5px;display:grid;gap:3px}.isi-ok{background:#e9f6df;color:#11734b;border-radius:10px;padding:7px 10px;font-size:12.5px;font-weight:700}
+.isi-m{display:grid;gap:8px}.isi-strip{display:flex;gap:6px;overflow-x:auto;padding-bottom:4px;scroll-snap-type:x mandatory}
+.isi-s{position:relative;flex:none;width:96px;aspect-ratio:4/5;border:1px solid var(--line);border-radius:10px;overflow:hidden;background:#f3f1ea;padding:0;cursor:zoom-in;scroll-snap-align:start}
+.isi-s img,.isi-v img{width:100%;height:100%;object-fit:cover;opacity:0;transition:opacity .2s}.isi-s img.ok,.isi-v img.ok{opacity:1}
+.isi-s b{position:absolute;left:5px;top:5px;background:rgba(0,0,0,.7);color:#fff;font-size:11px;border-radius:6px;padding:1px 6px}
+.nothumb::after{content:'belum ada preview';position:absolute;inset:auto 0 6px;text-align:center;font-size:10px;color:var(--muted)}
+.isi-cv{display:flex;align-items:center;gap:8px}.isi-cv small{font-size:12px;color:var(--muted)}
+.isi-v{position:relative;width:150px;aspect-ratio:9/16;border:1px solid var(--line);border-radius:12px;overflow:hidden;background:#111;padding:0;cursor:pointer}
+.isi-v small{position:absolute;left:0;right:0;bottom:0;background:linear-gradient(transparent,rgba(0,0,0,.8));color:#fff;font-size:10.5px;padding:14px 6px 5px;text-align:left;word-break:break-all}
+.isi-play{position:absolute;left:50%;top:45%;transform:translate(-50%,-50%);width:44px;height:44px;border-radius:50%;background:rgba(255,255,255,.9);display:grid;place-items:center;font-size:18px;color:#111}
+.isi-cap{border:1px solid var(--line);border-radius:10px;overflow:hidden}.isi-ch{display:flex;align-items:center;gap:8px;background:#f7f5ef;padding:6px 10px;font-size:12.5px}.isi-ch small{color:var(--muted)}.isi-cp{margin-left:auto;border:0;background:#111;color:#fff;border-radius:99px;font:inherit;font-size:11.5px;font-weight:700;padding:3px 10px;cursor:pointer}
+.isi-tx{white-space:pre-wrap;font-size:13px;line-height:1.5;padding:8px 10px;max-height:220px;overflow:auto;word-break:break-word}
+.isi-cap.scr .isi-tx{max-height:320px}
+.isi-fd{font-size:12.5px;font-weight:700;color:#2552c9}
+.isi-lb{position:fixed;inset:0;z-index:90;background:rgba(10,10,10,.92);display:flex;flex-direction:column}
+.isi-lt{display:flex;align-items:center;gap:10px;color:#fff;padding:10px 14px;font-size:13px;padding-top:calc(10px + env(safe-area-inset-top))}.isi-lt .sp{flex:1}.isi-lt a{color:#9db3ee;font-weight:700}
+.isi-x{border:0;background:rgba(255,255,255,.15);color:#fff;width:34px;height:34px;border-radius:50%;font-size:16px;cursor:pointer}
+.isi-st{flex:1;position:relative;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:8px 8px calc(12px + env(safe-area-inset-bottom));min-height:0}
+.isi-st img{max-width:100%;max-height:100%;object-fit:contain;opacity:1}
+.isi-st iframe{width:min(100%,calc((100dvh - 140px) * 9 / 16));aspect-ratio:9/16;max-height:calc(100dvh - 140px);border:0;border-radius:12px;background:#000}
+.isi-nt{color:#bbb;font-size:11.5px;text-align:center;max-width:420px;margin:8px 0 0}
+.isi-nv{position:absolute;top:50%;transform:translateY(-50%);width:44px;height:44px;border-radius:50%;border:0;background:rgba(255,255,255,.85);font-size:26px;line-height:1;cursor:pointer}.isi-nv.p{left:12px}.isi-nv.n{right:12px}.isi-nv:disabled{opacity:.25}
 .insg{display:grid;grid-template-columns:repeat(auto-fill,minmax(180px,1fr));gap:8px}
 .insc{display:flex;flex-direction:column;gap:2px;border:1px solid var(--line);border-radius:12px;padding:10px 12px;color:inherit;text-decoration:none;font-size:12px}
 .insc:hover{background:#f7f6f1}.insc b{font-size:20px;line-height:1.1;margin-top:4px}.insc i.pf{align-self:flex-start}
@@ -1248,6 +1272,85 @@ function drawIns(all,a,z){
   const mo=iv.querySelector('#insMore');if(mo)mo.onclick=()=>{F.n+=30;re()};
   tipOn(iv);
 }
+
+// ---- ISI KONTEN: file di SIAP UPLOAD (slide / video / cover) + caption di BRIEF 2026, pakai aturan nama yang sama dengan uploader
+const ISI={th:{},q:[],run:0};
+async function isiGet(q){
+  if(window.__ISI)return window.__ISI(q);
+  const r=await fetch(API+(API.includes('?')?'&':'?')+q,{cache:'no-store'});return r.json()}
+function isiThumb(img,sz){const id=img.dataset.th,k=id+'|'+sz;
+  if(ISI.th[k]){img.src=ISI.th[k];img.classList.add('ok');return}
+  ISI.q.push(()=>isiGet('isi=thumb&sz='+sz+'&id='+encodeURIComponent(id)).then(d=>{if(d&&d.ok){ISI.th[k]=d.src;img.src=d.src;img.classList.add('ok')}else img.closest('[data-tw]')?.classList.add('nothumb')}).catch(()=>img.closest('[data-tw]')?.classList.add('nothumb')));
+  isiPump()}
+function isiPump(){while(ISI.run<3&&ISI.q.length){ISI.run++;ISI.q.shift()().finally(()=>{ISI.run--;isiPump()})}}
+const isiMB=b=>(b/1048576).toFixed(b>=1048576*10?0:1)+' MB';
+async function loadIsi(it){
+  const box=document.getElementById('isiSec');if(!box||!it)return;
+  const b=box.querySelector('.isib'),go=box.querySelector('#isiGo');
+  if(API&&!window.__ISI&&scriptVer&&scriptVer<17){toast('Script belum versi terbaru — jalanin updateSekarang di Apps Script.');return}
+  go.disabled=true;go.textContent='Narik…';b.innerHTML='<span class="mut">Nyari file di SIAP UPLOAD &amp; caption di BRIEF 2026…</span>';
+  try{
+    const d=await isiGet('isi=1&title='+encodeURIComponent(it.title));
+    if(!d||!d.ok)throw new Error(d&&d.error||'gagal');
+    if(!document.body.contains(b))return;
+    const F=d.files||{main:[],slides:[],cover:[]},vid=it.type==='short',warn=[];
+    const vids=F.main.filter(f=>/^video\//.test(f.mime));
+    let media='';
+    if(vid){
+      if(!vids.length)warn.push(`Video belum ada. Nama file harus persis <b>${esc(it.title)}</b> (mis. .mp4).`);
+      if(vids.length>1)warn.push(`Ada ${vids.length} video bernama sama — uploader bakal bingung, hapus salah satunya.`);
+      media=vids.map((f,i)=>`<button type="button" class="isi-v" data-tw data-v="${i}"><img data-th="${esc(f.id)}" alt=""><span class="isi-play">▶</span><small>${esc(f.name)} · ${isiMB(f.size)}</small></button>`).join('');
+    }else{
+      if(!F.slides.length)warn.push(`Slide belum ada. Nama file: <b>${esc(it.title)} 1</b>, <b>${esc(it.title)} 2</b>, dst.`);
+      if(d.gaps&&d.gaps.length)warn.push(`Slide nomor ${d.gaps.join(', ')} nggak ada — urutannya bolong.`);
+      const bukan=F.slides.filter(f=>!/^image\//.test(f.mime));if(bukan.length)warn.push(`Slide ${bukan.map(f=>f.n).join(', ')} bukan gambar.`);
+      if(F.slides.length>10)warn.push(`${F.slides.length} slide — IG maksimal 10.`);
+      media=F.slides.length?`<div class="isi-strip">${F.slides.map((f,i)=>`<button type="button" class="isi-s" data-tw data-s="${i}" title="${esc(f.name)}"><img data-th="${esc(f.id)}" alt=""><b>${f.n}</b></button>`).join('')}</div>`:'';
+    }
+    if(F.cover.length)media+=`<div class="isi-cv"><button type="button" class="isi-s cv" data-tw data-c="0" title="${esc(F.cover[0].name)}"><img data-th="${esc(F.cover[0].id)}" alt=""><b>Cover</b></button><small>Cover IG · ${esc(F.cover[0].name)}</small></div>`;
+    const c=d.caption,cap=c&&c.cap||'',nHash=(cap.match(/(^|\s)#[^\s#]+/g)||[]).length;
+    if(!c)warn.push(d.captionError?`Caption nggak kebaca (${esc(d.captionError)})`:`Belum ada blok <b>Judul Konten: ${esc(it.title)}</b> di BRIEF 2026.`);
+    else if(!cap)warn.push('Caption + Hashtag di BRIEF 2026 masih kosong.');
+    if(vid&&c&&!c.isi)warn.push('Isi Konten (script) di BRIEF 2026 masih kosong.');
+    if(cap.length>2200)warn.push(`Caption ${cap.length} karakter — IG maksimal 2.200.`);
+    if(nHash>30)warn.push(`${nHash} hashtag — IG maksimal 30.`);
+    const capBox=(lbl,t,meta)=>`<div class="isi-cap"><div class="isi-ch"><b>${lbl}</b>${meta?`<small>${meta}</small>`:''}<button type="button" class="isi-cp" data-cp="${esc(t)}">Salin</button></div><div class="isi-tx">${esc(t)}</div></div>`;
+    b.innerHTML=`${warn.length?`<div class="isi-w">${warn.map(w=>`<div>⚠ ${w}</div>`).join('')}</div>`:'<div class="isi-ok">✓ File &amp; caption lengkap</div>'}
+      ${media?`<div class="isi-m">${media}</div>`:''}
+      ${vid&&c&&c.isi?capBox('Script (Isi Konten)',c.isi,`±${Math.max(1,Math.round(c.isi.split(/\s+/).filter(Boolean).length/2.5))} detik dibaca`).replace('class="isi-cap"','class="isi-cap scr"'):''}
+      ${cap?capBox('Caption + Hashtag',cap,`${cap.length.toLocaleString('id-ID')} karakter · ${nHash} hashtag`):''}
+      ${vid&&c&&c.desc?capBox('Deskripsi YouTube',c.desc,''):''}
+      <a class="isi-fd" href="${esc(d.folderUrl)}" target="_blank" rel="noopener">Buka folder SIAP UPLOAD ↗</a>`;
+    b.querySelectorAll('img[data-th]').forEach(img=>isiThumb(img,vid?480:400));
+    b.querySelectorAll('[data-s]').forEach(el=>el.onclick=()=>isiView(F.slides,+el.dataset.s));
+    b.querySelectorAll('[data-c]').forEach(el=>el.onclick=()=>isiView(F.cover,0));
+    b.querySelectorAll('[data-v]').forEach(el=>el.onclick=()=>isiView(vids,+el.dataset.v,true));
+    b.querySelectorAll('[data-cp]').forEach(el=>el.onclick=()=>{navigator.clipboard&&navigator.clipboard.writeText(el.dataset.cp).then(()=>toast('Disalin')).catch(()=>toast('Gagal nyalin'))});
+    go.disabled=false;go.textContent='⟳ Muat ulang';
+  }catch(e){
+    if(!document.body.contains(b))return;
+    b.innerHTML=`<span class="mut">Gagal narik isi konten: ${esc(String(e.message||e).slice(0,140))}</span>`;go.disabled=false;go.textContent='Coba lagi'}
+}
+// tampilan besar: slide (geser kiri/kanan) atau video (player Drive)
+function isiView(list,i,video){
+  const w=document.createElement('div');w.className='isi-lb';document.body.appendChild(w);
+  const close=()=>{w.remove();document.removeEventListener('keydown',kd)};
+  const kd=e=>{if(e.key==='Escape')close();else if(!video&&e.key==='ArrowRight')go(i+1);else if(!video&&e.key==='ArrowLeft')go(i-1)};
+  document.addEventListener('keydown',kd);
+  const go=k=>{if(k<0||k>=list.length)return;i=k;draw()};
+  const draw=()=>{const f=list[i];
+    w.innerHTML=`<div class="isi-lt"><span>${video?'':`${list[i].n?'Slide '+list[i].n:'Cover'} · ${i+1}/${list.length}`}</span><span class="sp"></span><a href="https://drive.google.com/file/d/${esc(f.id)}/view" target="_blank" rel="noopener">Buka di Drive ↗</a><button type="button" class="isi-x" aria-label="Tutup">✕</button></div>
+      <div class="isi-st">${video?`<iframe src="https://drive.google.com/file/d/${esc(f.id)}/preview" allow="autoplay; fullscreen" allowfullscreen></iframe><p class="isi-nt">Video diputar dari Google Drive — kalau muncul "minta akses", login pakai akun Google yang punya akses folder SIAP UPLOAD.</p>`
+        :`<img data-th="${esc(f.id)}" alt="">${list.length>1?`<button type="button" class="isi-nv p" ${i?'':'disabled'}>‹</button><button type="button" class="isi-nv n" ${i<list.length-1?'':'disabled'}>›</button>`:''}`}</div>`;
+    w.querySelector('.isi-x').onclick=close;
+    const img=w.querySelector('img[data-th]');
+    if(img){const sm=ISI.th[f.id+'|400'];if(sm)img.src=sm;isiThumb(img,1600);
+      const p=w.querySelector('.isi-nv.p'),n=w.querySelector('.isi-nv.n');if(p)p.onclick=()=>go(i-1);if(n)n.onclick=()=>go(i+1)}
+  };
+  let tx=null;w.addEventListener('touchstart',e=>{tx=e.touches[0].clientX},{passive:true});
+  w.addEventListener('touchend',e=>{if(tx===null||video)return;const dx=e.changedTouches[0].clientX-tx;tx=null;if(Math.abs(dx)>50)go(i+(dx<0?1:-1))});
+  w.addEventListener('click',e=>{if(e.target===w||e.target.classList.contains('isi-st'))close()});
+  draw()}
 // insight 1 konten di form detail, dicocokin pakai POST ID
 async function fillInsSec(it){
   const box=document.getElementById('insSec');if(!box)return;
@@ -2352,6 +2455,7 @@ function openForm(item,k){
       ${PLAT.map(([c,n])=>`<b title="${n}">${c}</b>${sel('jam'+c,'',OPT.jam,true)}${sel('st'+c,'',OPT.status,true)}<input class="pid" data-k="id${c}" value="${esc(cur['id'+c]||'')}" placeholder="Post ID ${c}" autocomplete="off">`).join('')}
     </div>${!isNew?gagalSec(cur):''}</div>
     ${!isNew?briefSec(cur):''}
+    ${!isNew&&cur.src==='kk'&&(cur.type==='carousel'||cur.type==='short')&&(API||window.__ISI)?'<div class="sec" id="isiSec"><div class="isi-hd"><h3>Isi konten</h3><button type="button" class="isi-go" id="isiGo">👁 Lihat isi konten</button></div><div class="isib"></div></div>':''}
     ${!isNew&&cur.src==='kk'&&(API||window.__INS)?'<div class="sec" id="insSec"><h3>Insight</h3><div class="insb"><span class="mut">Narik insight…</span></div></div>':''}
     <div class="sec"><h3>Lainnya</h3>
       <label for="fCat">Catatan</label><textarea id="fCat" data-k="catatan">${esc(cur.catatan||'')}</textarea>
@@ -2367,6 +2471,7 @@ function openForm(item,k){
     </div>
    </form>`;
   if(!isNew&&cur.src==='kk')fillInsSec(cur);
+  {const g=modal.querySelector('#isiGo');if(g)g.onclick=()=>loadIsi(item)}
   const srcSeg=modal.querySelector('#srcSeg');
   if(srcSeg){const paintS=()=>srcSeg.querySelectorAll('button').forEach(b=>b.classList.toggle('on',b.dataset.s===cur.src));
     srcSeg.querySelectorAll('button').forEach(b=>b.onclick=()=>{cur.src=b.dataset.s;paintS();const ev=modal.querySelector('[data-k=eventId]');if(ev)ev.readOnly=cur.src==='kk'});paintS();}

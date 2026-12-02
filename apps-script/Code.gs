@@ -25,7 +25,7 @@
  *              daftar '<nama>_hapus' = pilihan yang disembunyiin, mis. tim_hapus = orang yang dihapus dari daftar)
  */
 const TZ = 'Asia/Jakarta';
-const SCRIPT_VER = 16; // kalender pakai fitur baru (cek bentrok, preview per kolom) cuma kalau versi ini >= 2
+const SCRIPT_VER = 17; // kalender pakai fitur baru (cek bentrok, preview per kolom) cuma kalau versi ini >= 2
 const JENIS = { carousel: 'Desain', short: 'Video Pendek', long: 'Video Panjang', story: 'Story' };
 
 // key di kalender  ->  nama header di sheet
@@ -606,6 +606,102 @@ function sowDelete_(id) {
   if (r > 0) sh.deleteRow(r);
 }
 
+
+// ===================== ISI KONTEN (lihat file di SIAP UPLOAD + caption di BRIEF 2026) =====================
+// Pencocokan nama file & caption SAMA dengan uploader/preflight (ops-pipeline-core): judul dinormalisasi,
+// "Judul" = file utama, "Judul 1"/"Judul-2"/"Judul_3" = slide, "Judul Cover" = cover.
+// Folder & Docs bisa diganti lewat Properti skrip: SIAP_UPLOAD_FOLDER_ID, BRIEF_MASTER_DOC_ID.
+const SIAP_UPLOAD_FOLDER_ID = '1G9Y03U12GRHKtUR0kjvWL5hXrzqXGk7V', BRIEF_MASTER_DOC_ID = '1xLigBTT0Ite4ItD5MhazsUlyFO2n98GO-xsdXNdgFq8';
+function isiProp_(k, d) { return PropertiesService.getScriptProperties().getProperty(k) || d; }
+function isiNorm_(v) {
+  return String(v == null ? '' : v).normalize('NFKC')
+    .replace(/[‐‑‒–—―−]/g, '-').replace(/[‘’‚‛′´`]/g, "'").replace(/[“”„″]/g, '"').replace(/[×✕✖]/g, ' x ')
+    .toLowerCase().replace(/\s+/g, ' ').trim().replace(/[.,;:!?]+$/, '').trim();
+}
+function isiFolder_() { return DriveApp.getFolderById(isiProp_('SIAP_UPLOAD_FOLDER_ID', SIAP_UPLOAD_FOLDER_ID)); }
+function isiKonten_(title) {
+  const target = isiNorm_(title);
+  if (!target) throw new Error('isi: judul kosong');
+  const folder = isiFolder_();
+  // cari kasar pakai kata terpanjang di judul (Drive search nggak kenal normalisasi), terus saring ketat
+  const kata = String(title).split(/[^0-9A-Za-zÀ-ÿ]+/).filter(function (w) { return w.length >= 2; }).sort(function (a, b) { return b.length - a.length; })[0] || String(title).trim();
+  const it = folder.searchFiles("title contains '" + kata.replace(/\\/g, '\\\\').replace(/'/g, "\\'") + "' and trashed = false");
+  const esc = target.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), numRe = new RegExp('^' + esc + '[\\s\\-_]+(\\d+)$', 'i'), cover = isiNorm_(target + ' Cover');
+  const out = { main: [], slides: [], cover: [] };
+  let n = 0;
+  while (it.hasNext() && n < 200) {
+    const f = it.next(); n++;
+    const name = f.getName(), dot = name.lastIndexOf('.'), base = isiNorm_(dot > 0 ? name.slice(0, dot) : name);
+    const o = { id: f.getId(), name: name, mime: f.getMimeType(), size: f.getSize(), upd: f.getLastUpdated().getTime() };
+    if (base === target) out.main.push(o);
+    else if (base === cover) out.cover.push(o);
+    else { const m = base.match(numRe); if (m) { o.n = parseInt(m[1], 10); out.slides.push(o); } }
+  }
+  out.slides.sort(function (a, b) { return a.n - b.n; });
+  const gaps = [];
+  if (out.slides.length) { const max = out.slides[out.slides.length - 1].n; for (let i = 1; i <= max; i++) if (!out.slides.some(function (x) { return x.n === i; })) gaps.push(i); }
+  let cap = null, capErr = '';
+  try { cap = isiCaption_(target); } catch (err) { capErr = String(err).slice(0, 160); }
+  return { ok: true, ver: SCRIPT_VER, files: out, gaps: gaps, caption: cap, captionError: capErr,
+    folderUrl: 'https://drive.google.com/drive/folders/' + isiProp_('SIAP_UPLOAD_FOLDER_ID', SIAP_UPLOAD_FOLDER_ID) };
+}
+// semua blok "Tanggal Upload: ... Judul Konten: ... Caption + Hashtag: ..." di BRIEF 2026 (semua tab), di-cache selama dokumennya nggak berubah
+function isiBriefMap_() {
+  const id = isiProp_('BRIEF_MASTER_DOC_ID', BRIEF_MASTER_DOC_ID);
+  const key = 'b26v2|' + DriveApp.getFileById(id).getLastUpdated().getTime();
+  const hit = cacheGet_(key);
+  if (hit) return JSON.parse(hit);
+  const LABELS = ['tanggal upload:', 'judul konten:', 'thumbnail/cover:', 'segmen:', 'collaborator:', 'deskripsi youtube:', 'caption + hashtag:', 'isi konten:'];
+  const map = {};
+  const parse = function (text) {
+    let buf = null, lab = null;
+    const save = function () {
+      if (!buf || !buf['judul konten:']) return;
+      const j = buf['judul konten:'].join('\n').trim(); if (!j) return;
+      const k = isiNorm_(j); if (map[k]) return;
+      map[k] = { judul: j, cap: (buf['caption + hashtag:'] || []).join('\n').trim(), desc: (buf['deskripsi youtube:'] || []).join('\n').trim(), isi: (buf['isi konten:'] || []).join('\n').trim(),
+        tgl: (buf['tanggal upload:'] || []).join(' ').trim() };
+    };
+    String(text).replace(/[\r\v]+/g, '\n').split('\n').forEach(function (line) {
+      const b = line.trim(), bl = b.toLowerCase();
+      if (bl.indexOf('tanggal upload:') === 0) { save(); buf = {}; lab = 'tanggal upload:'; buf[lab] = [b.slice(lab.length).trim()].filter(String); return; }
+      const l = LABELS.filter(function (x) { return bl.indexOf(x) === 0; })[0];
+      if (l && buf) { lab = l; buf[l] = buf[l] || []; const rest = b.slice(l.length).trim(); if (rest) buf[l].push(rest); }
+      else if (lab && buf) buf[lab].push(b);
+    });
+    save();
+  };
+  const walk = function (tabs) { (tabs || []).forEach(function (t) { try { parse(t.asDocumentTab().getBody().getText()); } catch (e) {} walk(t.getChildTabs()); }); };
+  const doc = DocumentApp.openById(id);
+  if (doc.getTabs) walk(doc.getTabs()); else parse(doc.getBody().getText());
+  try { cachePut_(key, JSON.stringify(map), 21600); } catch (e) {}
+  return map;
+}
+function isiCaption_(target) { const m = isiBriefMap_(); return m[target] || null; }
+// thumbnail 1 file (cuma file di folder SIAP UPLOAD), balikin data URI biar bisa dilihat tanpa login Google
+function isiThumb_(id, sz) {
+  id = String(id || ''); sz = Math.min(1600, Math.max(200, parseInt(sz, 10) || 800));
+  if (!/^[\w-]{10,}$/.test(id)) throw new Error('thumb: id nggak valid');
+  const f = DriveApp.getFileById(id), fid = isiProp_('SIAP_UPLOAD_FOLDER_ID', SIAP_UPLOAD_FOLDER_ID);
+  let ok = false; const ps = f.getParents(); while (ps.hasNext()) if (ps.next().getId() === fid) { ok = true; break; }
+  if (!ok) throw new Error('thumb: file bukan dari folder SIAP UPLOAD');
+  const key = 'th|' + id + '|' + sz + '|' + f.getLastUpdated().getTime();
+  const hit = cacheGet_(key);
+  if (hit) return { ok: true, src: hit, cached: true };
+  const tok = ScriptApp.getOAuthToken(), h = { Authorization: 'Bearer ' + tok };
+  const meta = JSON.parse(UrlFetchApp.fetch('https://www.googleapis.com/drive/v3/files/' + id + '?fields=thumbnailLink&supportsAllDrives=true', { headers: h, muteHttpExceptions: true }).getContentText() || '{}');
+  let blob = null;
+  if (meta.thumbnailLink) {
+    const r = UrlFetchApp.fetch(meta.thumbnailLink.replace(/=s\d+(-[a-z]+)?$/, '') + '=s' + sz, { headers: h, muteHttpExceptions: true });
+    if (r.getResponseCode() === 200) blob = r.getBlob();
+  }
+  if (!blob && /^image\//.test(f.getMimeType()) && f.getSize() < 4 * 1024 * 1024) blob = f.getBlob();
+  if (!blob) return { ok: false, error: 'thumbnail belum ada (Drive masih proses file-nya?)' };
+  const src = 'data:' + (blob.getContentType() || 'image/jpeg') + ';base64,' + Utilities.base64Encode(blob.getBytes());
+  try { cachePut_(key, src, 21600); } catch (e) {}
+  return { ok: true, src: src };
+}
+
 // ===================== UPLOAD SEKARANG (status Gagal → coba upload lagi) =====================
 // Balikin STATUS <platform> ke "Acc", terus colek GitHub Actions di repo automation (ops-pipeline-core)
 // bawa nomor baris + judul. Automation-nya ngeloloskan baris itu walau tanggalnya udah lewat.
@@ -1018,6 +1114,10 @@ function doGet(e) {
   }
   if (p.brief === '1') { // isi 1 brief dari Doc (nggak di-cache: bisa diedit kapan aja)
     try { return out_({ ok: true, ver: SCRIPT_VER, brief: briefRead_({ row: p.row, title: p.title }, p.src) }); }
+    catch (err) { return out_({ ok: false, ver: SCRIPT_VER, error: String(err) }); }
+  }
+  if (p.isi === '1' || p.isi === 'thumb') { // isi konten: file di SIAP UPLOAD + caption BRIEF 2026
+    try { return out_(p.isi === 'thumb' ? isiThumb_(p.id, p.sz) : isiKonten_(p.title || '')); }
     catch (err) { return out_({ ok: false, ver: SCRIPT_VER, error: String(err) }); }
   }
   if (p.pel === '1') { // pelajaran & aturan agent
