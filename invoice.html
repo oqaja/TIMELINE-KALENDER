@@ -50,6 +50,8 @@
   .mbox{background:#fff;color:#1a1a1a;border-radius:14px;padding:18px;max-width:360px;width:100%}
   .mbox h2{margin:0 0 6px;font-size:17px}.mbox p{margin:6px 0;font-size:14px;line-height:1.45}.msub{color:var(--mut)}
   .merr{color:#a3261a;font-size:13px;min-height:18px;margin-top:6px}
+  .rh{display:block;font-size:11.5px;line-height:1.35;margin-top:4px;color:var(--mut)}.rh.ok{color:#11734b}.rh.warn{color:#a3261a;font-weight:600}.rh button{border:0;background:#111;color:#fff;border-radius:99px;font:inherit;font-size:11px;padding:2px 9px;margin-left:4px;cursor:pointer}
+  .mbtns{display:grid;gap:8px;margin-top:12px}.mbtns .btn{width:100%}
   .mrow{display:flex;gap:8px;justify-content:flex-end;margin-top:12px}.mrow .btn.ghost{color:var(--d)}
   .spin{width:34px;height:34px;border:4px solid #eee;border-top-color:var(--d);border-radius:50%;margin:6px auto 10px;animation:sp 1s linear infinite}
   @keyframes sp{to{transform:rotate(360deg)}}
@@ -133,7 +135,7 @@
   <section class="form">
     <h3>Invoice</h3>
     <div class="row">
-      <div><label>No. Ref</label><input id="ref"></div>
+      <div><label>No. Ref</label><input id="ref"><small id="refHint" class="rh"></small></div>
       <div><label>Tanggal</label><input id="date" type="date"></div>
     </div>
     <p class="hint">No. Ref otomatis: tahun + bulan + urutan (mis. 202611001). Bisa diedit.</p>
@@ -252,8 +254,9 @@ $('saveClient').onclick=()=>{
 fields.forEach(f=>$(f).addEventListener('input',e=>{
   if(f==='address'){const L=e.target.value.split('\n');if(L.length>3){const p=e.target.selectionStart;e.target.value=L.slice(0,2).join('\n')+'\n'+L.slice(2).join(' ').replace(/\s+/g,' ');e.target.setSelectionRange(p,p)}}
   st[f]=e.target.value;
-  if(f==='ref')st.refAuto=false;
-  if(f==='date'&&st.refAuto){st.ref=nextRef(st.date);$('ref').value=st.ref}
+  if(f==='ref'){st.refAuto=false;clearTimeout(refT);refT=setTimeout(checkRef,300)}
+  if(f==='date'&&st.refAuto){st.ref=nextRef(st.date);$('ref').value=st.ref;syncRef()}
+  if(f==='brand'||f==='company'){clearTimeout(refT);refT=setTimeout(checkRef,400)}
   if(['signer','bankName','bankAcc','npwp','contact'].includes(f)){const s={};['signer','bankName','bankAcc','npwp','contact'].forEach(k=>s[k]=st[k]);LS.set('inv_settings',s)}
   render();
 }));
@@ -264,7 +267,7 @@ fields.forEach(f=>$(f).addEventListener('input',e=>{
   window.__syncSigner=sync;sync()})();
 $('showStamp').onchange=e=>{st.showStamp=e.target.checked;render()};
 $('addItem').onclick=()=>{st.items.push({t:'',d:'',p:''});renderItems();render()};
-$('newBtn').onclick=()=>{const keep=st;st=blank();st.ref=nextRef(st.date);loadForm();toast('Invoice baru');};
+$('newBtn').onclick=()=>{const keep=st;st=blank();st.ref=nextRef(st.date);loadForm();syncRef(true);toast('Invoice baru');};
 
 function calc(){
   const sub=st.items.reduce((a,it)=>a+num(it.p),0);
@@ -422,15 +425,57 @@ async function makePdf(){
 // dicatat juga di tab INVOICE (sheet TIMELINE KALENDER) buat menu Marketing: omset, DP/lunas, sisa
 function invMeta(){const c=calc();return{no:st.ref,date:st.date,brand:st.brand||'',company:st.company||'',pic:st.pic||'',
   desc:st.items.filter(it=>it.d||it.p).map(it=>String(it.d||'').split('\n')[0]+(it.p?' — Rp'+num(it.p).toLocaleString('id-ID'):'')).join('\n'),sub:c.sub,disc:c.disc,total:c.gt}}
-async function saveToDrive(pdf,name){
+
+// ===== Jaring pengaman No. Ref: nomor dicek ke server (tab INVOICE + PDF di folder Drive), biar 2 marketing nggak pakai nomor yang sama
+const REFS={};let refT=0;
+const refKey=x=>String(x||'').toLowerCase().replace(/[^a-z0-9]+/g,'');
+const refUsedBy=u=>u.brand||u.company?[u.brand,u.company].filter(Boolean).join(' · '):(u.file||'invoice lain');
+function refHint(html,cls){const h=$('refHint');if(!h)return;h.className='rh'+(cls?' '+cls:'');h.innerHTML=html}
+async function syncRef(force){
+  const ym=(st.date||today()).slice(0,7).replace('-','');
+  if(!PIN){refHint(st.refAuto?'Nomor otomatis dari perangkat ini — dicek ke server pas disimpan.':'','');return}
+  if(!force&&REFS[ym]&&Date.now()-REFS[ym].at<60000){applyRef(ym);return}
+  refHint('Ngecek nomor terakhir…','');
+  try{const d=await post({op:'invNextRef',pin:PIN,ym});
+    if(!d||!d.ok)throw new Error(d&&d.error||'');
+    REFS[ym]={next:d.next,used:d.used||[],at:Date.now()};applyRef(ym)}
+  catch(e){refHint(/pin_wrong/.test(String(e.message))?'PIN berubah — nomor dicek pas disimpan.':'Belum bisa ngecek ke server — nomor tetap dicek pas disimpan.','')}
+}
+function applyRef(ym){
+  const R=REFS[ym];if(!R)return;
+  if(st.refAuto){const loc=nextRef(st.date),srv=R.next,pick=+srv.slice(6)>=+loc.slice(6)?srv:loc;
+    const cur=String(st.ref||''),curOk=cur.slice(0,6)===ym&&/^\d+$/.test(cur)&&+cur.slice(6)>=+pick.slice(6)&&!R.used.some(x=>x.no===cur);
+    if(!curOk&&st.ref!==pick){st.ref=pick;$('ref').value=pick;render()}}
+  checkRef()}
+function checkRef(){
+  const ym=(st.date||today()).slice(0,7).replace('-',''),R=REFS[ym];
+  if(!R){if(PIN&&!st.refAuto)syncRef();return}
+  const ref=String(st.ref||'').trim(),u=R.used.find(x=>x.no===ref);
+  const sama=u&&(u.brand||u.company?refKey(u.brand)===refKey(st.brand)&&refKey(u.company)===refKey(st.company):false);
+  if(u&&!sama){refHint(`⚠ No. ${esc(ref)} udah dipakai: ${esc(refUsedBy(u))}${u.date?' ('+esc(fmtDate(u.date))+')':''} <button type="button" id="refUse">Pakai ${esc(R.next)}</button>`,'warn');
+    $('refUse').onclick=()=>{st.ref=R.next;st.refAuto=true;$('ref').value=st.ref;render();checkRef()};return}
+  if(u&&sama){refHint('Nomor ini punya invoice yang sama (brand & perusahaan sama) — disimpan sebagai revisi.','ok');return}
+  if(!/^\d{6}\d+$/.test(ref)){refHint('Format nomor bebas — nggak bisa dicek urutannya.','');return}
+  refHint(`✓ Nomor aman · terakhir dipakai bulan ini: ${R.used.length?esc(R.used[R.used.length-1].no):'belum ada'}`,'ok')}
+function refBox(info){
+  return new Promise(res=>{
+    const w=modal(`<h2>No. Ref udah dipakai</h2><p>No. <b>${esc(info.no)}</b> udah dipakai invoice <b>${esc(refUsedBy(info))}</b>${info.date?' tanggal '+esc(fmtDate(info.date)):''}.</p>
+      <p class="msub">Biar nggak dobel, pakai nomor berikutnya. Pilih "timpa" cuma kalau ini memang revisi invoice yang sama (mis. nama perusahaannya kamu ganti).</p>
+      <div class="mbtns"><button class="btn" id="rNew">Pakai No. ${esc(info.next)}</button><button class="btn ghost" id="rOver">Ini revisi invoice yang sama, timpa</button><button class="btn ghost" id="rNo">Batal</button></div>`);
+    w.querySelector('#rNew').onclick=()=>{w.remove();res('new')};
+    w.querySelector('#rOver').onclick=()=>{w.remove();res('over')};
+    w.querySelector('#rNo').onclick=()=>{w.remove();res(null)};
+  })}
+async function saveToDrive(pdf,name,over){
   const data=pdf.output('datauristring').split(',')[1];
   for(let tries=0;tries<3;tries++){
     if(!PIN){const v=await askPin();if(!v)throw new Error('Dibatalin: PIN belum diisi.')}
     let d;
-    try{d=await post({op:'invoiceSave',pin:PIN,name,data,ref:st.ref,meta:invMeta()})}
+    try{d=await post({op:'invoiceSave',pin:PIN,name,data,ref:st.ref,meta:invMeta(),overwrite:!!over})}
     catch(e){throw new Error('Gagal nyambung ke Google. Cek internet lalu coba lagi.')}
     if(d&&d.ok&&d.fileId)return d;
     const m=String((d&&d.error)||'');
+    if(/ref_dipakai:/.test(m)){const e=new Error('ref_dipakai');try{e.refInfo=JSON.parse(m.replace(/^[\s\S]*?ref_dipakai:/,''))}catch(x){e.refInfo={no:st.ref,next:''}}throw e}
     if(/pin_wrong/.test(m)){savePin('');await askPin('PIN salah / udah diganti. Masukin PIN yang baru.');continue}
     if(/pin_locked/.test(m))throw new Error('Kebanyakan salah PIN, tunggu 15 menit.');
     if(/pin_not_set/.test(m))throw new Error('PIN belum diatur di Apps Script (EDIT_PIN).');
@@ -443,28 +488,33 @@ async function saveToDrive(pdf,name){
 }
 $('pdfBtn').onclick=async()=>{
   if($('pdfBtn').disabled)return;
-  const name=`Invoice_${(coShort(st)||'klien').replace(/[^\w]+/g,'_').replace(/^_|_$/g,'')}_${st.ref}.pdf`;
+  let over=false;
   for(;;){
+    const name=`Invoice_${(coShort(st)||'klien').replace(/[^\w]+/g,'_').replace(/^_|_$/g,'')}_${st.ref}.pdf`;
     let pdf;
     try{busy(true,'Bikin PDF…');pdf=await makePdf()}
     catch(e){busy(false);if(!(await failBox('Gagal bikin PDF (library nggak kemuat). Cek internet lalu coba lagi.')))return;continue}
     try{
       busy(true,'Nyimpen salinan ke Google Drive…');
-      const d=await saveToDrive(pdf,name);
+      const d=await saveToDrive(pdf,name,over);
       busy(false);
       pdf.save(name);
-      commitRef(st.ref);
+      commitRef(st.ref);const ymS=st.ref.slice(0,6);if(REFS[ymS])REFS[ymS].at=0;
       toast('Tersimpan di Drive ✓ & di-download');
       return;
     }catch(e){
       busy(false);
+      if(e.refInfo){const a=await refBox(e.refInfo);if(!a)return;
+        if(a==='over'){over=true;continue}
+        if(e.refInfo.next){st.ref=e.refInfo.next;st.refAuto=true;$('ref').value=st.ref;render();continue}
+        return}
       if(/^Dibatalin/.test(e.message)){toast(e.message);return}
       if(!(await failBox(e.message)))return;
     }
   }
 };
 document.querySelectorAll('.tabs button').forEach(b=>b.onclick=()=>{document.body.dataset.tab=b.dataset.t;document.querySelectorAll('.tabs button').forEach(x=>x.classList.toggle('on',x===b));fit();scrollTo(0,0)});
-loadForm();
+loadForm();syncRef(true);
 try{document.fonts&&document.fonts.ready.then(layout)}catch(e){}
 })();
 </script>

@@ -25,7 +25,7 @@
  *              daftar '<nama>_hapus' = pilihan yang disembunyiin, mis. tim_hapus = orang yang dihapus dari daftar)
  */
 const TZ = 'Asia/Jakarta';
-const SCRIPT_VER = 17; // kalender pakai fitur baru (cek bentrok, preview per kolom) cuma kalau versi ini >= 2
+const SCRIPT_VER = 18; // kalender pakai fitur baru (cek bentrok, preview per kolom) cuma kalau versi ini >= 2
 const JENIS = { carousel: 'Desain', short: 'Video Pendek', long: 'Video Panjang', story: 'Story' };
 
 // key di kalender  ->  nama header di sheet
@@ -1257,6 +1257,7 @@ function doPost(e) {
   try { pinCheck_(op0.pin); } catch (err) { return out_({ ok: false, error: String(err) }); }
   if (op0.op === 'checkPin') return out_({ ok: true });
   if (op0.op === 'invoiceSave') { try { return out_(invoiceSave_(op0)); } catch (err) { return out_({ ok: false, error: String(err) }); } }
+  if (op0.op === 'invNextRef') { try { return out_(invNextRef_(op0.ym)); } catch (err) { return out_({ ok: false, error: String(err) }); } }
   const lock = LockService.getScriptLock();
   lock.waitLock(25000);
   try {
@@ -1358,6 +1359,18 @@ function invoiceSave_(op) {
   const bytes = Utilities.base64Decode(b64);
   if (bytes.length < 1000) throw new Error('file PDF rusak/kekecilan');
   const folder = invoiceFolder_();
+  // jaring pengaman: No. Ref yang udah dipakai invoice LAIN (brand/perusahaan beda) ditolak, kecuali user milih timpa
+  if (op.meta && !op.overwrite) {
+    const no = String(op.meta.no || op.ref || '').trim(), ym = (no.match(/^(\d{6})\d+$/) || [])[1];
+    if (ym) {
+      const used = invRefUsed_(ym, folder), u = used[no];
+      const nk = function (x) { return String(x || '').toLowerCase().replace(/[^a-z0-9]+/g, ''); };
+      const sama = u && (u.brand != null || u.company != null
+        ? nk(u.brand) === nk(op.meta.brand) && nk(u.company) === nk(op.meta.company)
+        : u.files.indexOf(name) >= 0); // invoice lama yang cuma ada PDF-nya: sama kalau nama file-nya sama
+      if (u && !sama) throw new Error('ref_dipakai:' + JSON.stringify({ no: no, brand: u.brand || '', company: u.company || '', date: u.date || '', file: u.files[0] || '', next: invNext_(ym, used) }));
+    }
+  }
   // invoice dengan nama yang sama (mis. di-download ulang setelah diedit) -> versi lama dibuang ke Sampah
   const old = folder.getFilesByName(name);
   while (old.hasNext()) old.next().setTrashed(true);
@@ -1365,6 +1378,32 @@ function invoiceSave_(op) {
   let logged = false;
   if (op.meta) { try { mktInvLog_(op.meta, f.getUrl()); logged = true; } catch (err) { console.warn('mktInvLog_: ' + err); } }
   return { ok: true, fileId: f.getId(), url: f.getUrl(), name: f.getName(), logged: logged };
+}
+// No. Ref yang udah kepakai di 1 bulan (YYYYMM): dari tab INVOICE + nama file PDF di folder invoice (invoice lama sebelum kecatet)
+function invRefUsed_(ym, folder) {
+  const used = {}, add = function (no) { return used[no] || (used[no] = { files: [] }); };
+  try {
+    mktRows_(MKT_INV, MKT_INV_H, MKT_INV_K).forEach(function (r) {
+      if (new RegExp('^' + ym + '\\d+$').test(r.no)) { const u = add(r.no); u.brand = r.brand; u.company = r.company; u.date = r.date; }
+    });
+  } catch (e) {}
+  // semua file di folder dicek (pencarian Drive cuma nyocokin awalan kata, nomor di tengah nama file bisa kelewat)
+  const it = (folder || invoiceFolder_()).getFiles();
+  let n = 0;
+  while (it.hasNext() && n < 3000) { const f = it.next(); n++; if (f.isTrashed()) continue; const nm = f.getName(), m = nm.match(new RegExp('_(' + ym + '\\d+)\\.pdf$', 'i')); if (m) add(m[1]).files.push(nm); }
+  return used;
+}
+function invNext_(ym, used) {
+  let max = 0;
+  Object.keys(used).forEach(function (no) { const k = parseInt(no.slice(6), 10); if (k > max) max = k; });
+  return ym + String(max + 1).padStart(3, '0');
+}
+function invNextRef_(ym) {
+  ym = String(ym || '');
+  if (!/^\d{6}$/.test(ym)) throw new Error('invNextRef: bulan harus YYYYMM');
+  const used = invRefUsed_(ym);
+  return { ok: true, ver: SCRIPT_VER, next: invNext_(ym, used),
+    used: Object.keys(used).sort().map(function (no) { const u = used[no]; return { no: no, brand: u.brand || '', company: u.company || '', date: u.date || '', file: u.files[0] || '' }; }) };
 }
 // ===================== MARKETING (omset, DP/lunas, termin) =====================
 // Tab INVOICE   : NO INVOICE | TANGGAL | BRAND | PERUSAHAAN | PIC | DESKRIPSI | SUBTOTAL | DISKON | TOTAL | TERMIN | JATUH TEMPO | CATATAN | FILE | ID | DIBUAT
