@@ -51,6 +51,11 @@
   .mbox h2{margin:0 0 6px;font-size:17px}.mbox p{margin:6px 0;font-size:14px;line-height:1.45}.msub{color:var(--mut)}
   .merr{color:#a3261a;font-size:13px;min-height:18px;margin-top:6px}
   .rh{display:block;font-size:11.5px;line-height:1.35;margin-top:4px;color:var(--mut)}.rh.ok{color:#11734b}.rh.warn{color:#a3261a;font-weight:600}.rh button{border:0;background:#111;color:#fff;border-radius:99px;font:inherit;font-size:11px;padding:2px 9px;margin-left:4px;cursor:pointer}
+  .rl{margin:2px 0 10px;border:1px solid var(--line,#e4e1d8);border-radius:10px;background:#fff}.rl summary{cursor:pointer;padding:8px 10px;font-size:12.5px;font-weight:700;list-style:none;display:flex;align-items:center;gap:6px}.rl summary::-webkit-details-marker{display:none}.rl summary::after{content:'▾';margin-left:auto;color:var(--mut)}.rl[open] summary::after{content:'▴'}
+  .rl summary small{font-weight:500;color:var(--mut)}.rl-b{border-top:1px solid var(--line,#e4e1d8);max-height:240px;overflow:auto}
+  .rl-r{display:grid;grid-template-columns:auto 1fr auto auto;gap:8px;align-items:center;padding:7px 10px;font-size:12.5px;border-bottom:1px solid #f0eee8}.rl-r:last-child{border-bottom:0}
+  .rl-r b{font-family:ui-monospace,Menlo,monospace;font-size:12px}.rl-r span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.rl-r small{color:var(--mut);white-space:nowrap}.rl-r a{font-weight:700;color:#2552c9;text-decoration:none;white-space:nowrap}
+  .rl-r.cur{background:#fff8d6}.rl-r.nx b{color:#11734b}.rl-r.nx span{color:#11734b;font-style:italic}
   .mbtns{display:grid;gap:8px;margin-top:12px}.mbtns .btn{width:100%}
   .mrow{display:flex;gap:8px;justify-content:flex-end;margin-top:12px}.mrow .btn.ghost{color:var(--d)}
   .spin{width:34px;height:34px;border:4px solid #eee;border-top-color:var(--d);border-radius:50%;margin:6px auto 10px;animation:sp 1s linear infinite}
@@ -139,6 +144,7 @@
       <div><label>Tanggal</label><input id="date" type="date"></div>
     </div>
     <p class="hint">No. Ref otomatis: tahun + bulan + urutan (mis. 202611001). Bisa diedit.</p>
+    <details class="rl" id="refList" hidden><summary></summary><div class="rl-b"></div></details>
 
     <h3>Klien</h3>
     <label>Pilih klien tersimpan</label>
@@ -444,11 +450,25 @@ async function syncRef(force){
 function applyRef(ym){
   const R=REFS[ym];if(!R)return;
   if(st.refAuto){const loc=nextRef(st.date),srv=R.next,pick=+srv.slice(6)>=+loc.slice(6)?srv:loc;
-    const cur=String(st.ref||''),curOk=cur.slice(0,6)===ym&&/^\d+$/.test(cur)&&+cur.slice(6)>=+pick.slice(6)&&!R.used.some(x=>x.no===cur);
+    const cur=String(st.ref||''),curOk=cur.slice(0,6)===ym&&/^\d+$/.test(cur)&&+cur.slice(6)>=+pick.slice(6)&&!R.used.some(x=>x.no===cur&&!(refKey(x.brand)===refKey(st.brand)&&refKey(x.company)===refKey(st.company)&&(x.brand||x.company)));
     if(!curOk&&st.ref!==pick){st.ref=pick;$('ref').value=pick;render()}}
   checkRef()}
+// daftar No. Ref yang udah dipakai di bulan invoice (nomor, brand/perusahaan, tanggal, link PDF; tanpa nominal)
+function renderRefList(ym){
+  const box=$('refList'),R=REFS[ym];if(!box)return;
+  if(!R){box.hidden=true;return}
+  const ref=String(st.ref||'').trim(),BL=['Januari','Februari','Maret','April','Mei','Juni','Juli','Agustus','September','Oktober','November','Desember'];
+  const list=[...R.used].sort((a,b)=>b.no.localeCompare(a.no));
+  const nx=!R.used.some(x=>x.no===ref)&&/^\d+$/.test(ref)&&ref.slice(0,6)===ym;
+  box.hidden=false;
+  box.querySelector('summary').innerHTML=`📋 No. Ref ${BL[+ym.slice(4)-1]} ${ym.slice(0,4)} <small>· ${R.used.length} udah dipakai</small>`;
+  box.querySelector('.rl-b').innerHTML=(nx?`<div class="rl-r nx cur"><b>${esc(ref)}</b><span>invoice ini (belum disimpan)</span><small></small><i></i></div>`:'')
+    +(list.map(u=>`<div class="rl-r${u.no===ref?' cur':''}"><b>${esc(u.no)}</b><span title="${esc(refUsedBy(u))}">${esc(refUsedBy(u))}</span><small>${u.date?esc(fmtDate(u.date)):''}</small>${u.url?`<a href="${esc(u.url)}" target="_blank" rel="noopener">PDF ↗</a>`:'<i></i>'}</div>`).join('')
+    ||'<div class="rl-r"><span style="color:var(--mut)">Belum ada invoice bulan ini.</span></div>');
+}
 function checkRef(){
   const ym=(st.date||today()).slice(0,7).replace('-',''),R=REFS[ym];
+  renderRefList(ym);
   if(!R){if(PIN&&!st.refAuto)syncRef();return}
   const ref=String(st.ref||'').trim(),u=R.used.find(x=>x.no===ref);
   const sama=u&&(u.brand||u.company?refKey(u.brand)===refKey(st.brand)&&refKey(u.company)===refKey(st.company):false);
@@ -499,7 +519,7 @@ $('pdfBtn').onclick=async()=>{
       const d=await saveToDrive(pdf,name,over);
       busy(false);
       pdf.save(name);
-      commitRef(st.ref);const ymS=st.ref.slice(0,6);if(REFS[ymS])REFS[ymS].at=0;
+      commitRef(st.ref);setTimeout(()=>syncRef(true),1500);
       toast('Tersimpan di Drive ✓ & di-download');
       return;
     }catch(e){

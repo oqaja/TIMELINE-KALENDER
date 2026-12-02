@@ -25,7 +25,7 @@
  *              daftar '<nama>_hapus' = pilihan yang disembunyiin, mis. tim_hapus = orang yang dihapus dari daftar)
  */
 const TZ = 'Asia/Jakarta';
-const SCRIPT_VER = 18; // kalender pakai fitur baru (cek bentrok, preview per kolom) cuma kalau versi ini >= 2
+const SCRIPT_VER = 19; // kalender pakai fitur baru (cek bentrok, preview per kolom) cuma kalau versi ini >= 2
 const JENIS = { carousel: 'Desain', short: 'Video Pendek', long: 'Video Panjang', story: 'Story' };
 
 // key di kalender  ->  nama header di sheet
@@ -1384,13 +1384,13 @@ function invRefUsed_(ym, folder) {
   const used = {}, add = function (no) { return used[no] || (used[no] = { files: [] }); };
   try {
     mktRows_(MKT_INV, MKT_INV_H, MKT_INV_K).forEach(function (r) {
-      if (new RegExp('^' + ym + '\\d+$').test(r.no)) { const u = add(r.no); u.brand = r.brand; u.company = r.company; u.date = r.date; }
+      if (new RegExp('^' + ym + '\\d+$').test(r.no)) { const u = add(r.no); u.brand = r.brand; u.company = r.company; u.date = r.date; if (r.file) u.url = r.file; }
     });
   } catch (e) {}
   // semua file di folder dicek (pencarian Drive cuma nyocokin awalan kata, nomor di tengah nama file bisa kelewat)
   const it = (folder || invoiceFolder_()).getFiles();
   let n = 0;
-  while (it.hasNext() && n < 3000) { const f = it.next(); n++; if (f.isTrashed()) continue; const nm = f.getName(), m = nm.match(new RegExp('_(' + ym + '\\d+)\\.pdf$', 'i')); if (m) add(m[1]).files.push(nm); }
+  while (it.hasNext() && n < 3000) { const f = it.next(); n++; if (f.isTrashed()) continue; const nm = f.getName(), m = nm.match(new RegExp('_(' + ym + '\\d+)\\.pdf$', 'i')); if (m) { const u = add(m[1]); u.files.push(nm); if (!u.url) u.url = f.getUrl(); } }
   return used;
 }
 function invNext_(ym, used) {
@@ -1403,7 +1403,7 @@ function invNextRef_(ym) {
   if (!/^\d{6}$/.test(ym)) throw new Error('invNextRef: bulan harus YYYYMM');
   const used = invRefUsed_(ym);
   return { ok: true, ver: SCRIPT_VER, next: invNext_(ym, used),
-    used: Object.keys(used).sort().map(function (no) { const u = used[no]; return { no: no, brand: u.brand || '', company: u.company || '', date: u.date || '', file: u.files[0] || '' }; }) };
+    used: Object.keys(used).sort().map(function (no) { const u = used[no]; return { no: no, brand: u.brand || '', company: u.company || '', date: u.date || '', file: u.files[0] || '', url: /^https:\/\//.test(u.url || '') ? u.url : '' }; }) };
 }
 // ===================== MARKETING (omset, DP/lunas, termin) =====================
 // Tab INVOICE   : NO INVOICE | TANGGAL | BRAND | PERUSAHAAN | PIC | DESKRIPSI | SUBTOTAL | DISKON | TOTAL | TERMIN | JATUH TEMPO | CATATAN | FILE | ID | DIBUAT
