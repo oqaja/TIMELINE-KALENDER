@@ -2012,11 +2012,16 @@ function mktCalc(){const D=MKT.data,paid={};D.pay.forEach(p=>{paid[p.inv]=(paid[
 function renderMkt(){
   document.getElementById('filters').innerHTML='';
   const v=document.getElementById('mktView');
-  if(!MKT.pin){v.innerHTML=`<div class="mk-lock"><div class="mk-ic">🔒</div><h2>Marketing</h2><p>Omset, status DP/lunas, dan pembayaran. Masukin PIN Marketing buat buka.</p>
+  if(!MKT.pin){const old=v.querySelector('#mkF');
+    if(old&&v.dataset.lockErr===String(MKT.err||''))return; // form PIN udah ada & nggak ada yang berubah: jangan dibikin ulang (biar ketikan & keyboard HP nggak ilang)
+    const typed=old?old.querySelector('#mkP').value:'';v.dataset.lockErr=String(MKT.err||'');
+    v.innerHTML=`<div class="mk-lock"><div class="mk-ic">🔒</div><h2>Marketing</h2><p>Omset, status DP/lunas, dan pembayaran. Masukin PIN Marketing buat buka.</p>
       <form id="mkF"><input id="mkP" type="password" inputmode="numeric" autocomplete="off" placeholder="PIN Marketing"><button class="primary">Buka</button></form>
       ${MKT.err?`<div class="mk-err">${esc(MKT.err)}</div>`:''}<small>PIN-nya beda dari PIN edit. Cuma kesimpen di tab browser ini sampai ditutup.</small></div>`;
     v.querySelector('#mkF').onsubmit=e=>{e.preventDefault();const p=v.querySelector('#mkP').value.trim();if(!p)return;MKT.pin=p;MKT.data=null;
-      try{sessionStorage.setItem('sp-mkt-pin',p)}catch(_){}renderMkt()};setTimeout(()=>{const i=v.querySelector('#mkP');if(i)i.focus()},50);return}
+      try{sessionStorage.setItem('sp-mkt-pin',p)}catch(_){}renderMkt()};
+    {const i=v.querySelector('#mkP');if(typed)i.value=typed;if(!old&&matchMedia('(pointer:fine)').matches)setTimeout(()=>i.focus(),50)}return}
+  delete v.dataset.lockErr;
   if(!MKT.data){v.innerHTML=`<div class="dv-empty">${MKT.err?esc(MKT.err)+' <button class="lnk" id="mkRe">Coba lagi</button>':'Narik data Marketing…'}</div>`;
     const b=v.querySelector('#mkRe');if(b)b.onclick=()=>{MKT.err='';renderMkt();loadMkt()};if(!MKT.err&&!MKT.loading)loadMkt();if(!MKT.pin)renderMkt();return}
   const all=mktCalc(),M=MKT.m;
@@ -2637,7 +2642,8 @@ document.getElementById('calSub').onclick=e=>{const b=e.target.closest('button[d
   f.onclick=()=>openForm(null,view==='cal'?(viewY===now.getFullYear()&&viewM===now.getMonth()?todayKey:key(viewY,viewM,1)):(dayK||todayKey));document.body.appendChild(f)}
 // refresh garis "sekarang" tiap menit di menu Upload Harian
 setInterval(()=>{if(view==='day'&&!back.classList.contains('show'))render()},60000);
-addEventListener('resize',()=>{clearTimeout(window.__rz);window.__rz=setTimeout(render,150)});
+// render ulang cuma kalau LEBAR layar berubah: di HP, keyboard yang muncul cuma ngubah tinggi -> jangan render (input yang lagi diketik bisa ilang)
+let lastW=innerWidth;addEventListener('resize',()=>{if(innerWidth===lastW)return;lastW=innerWidth;clearTimeout(window.__rz);window.__rz=setTimeout(render,150)});
 
 const setupLink=()=>location.origin+location.pathname+'#api='+encodeURIComponent(API);
 function loadQR(){return window.makeQR?Promise.resolve():new Promise((ok,no)=>{const sc=document.createElement('script');sc.src='qr.js';sc.onload=ok;sc.onerror=no;document.head.appendChild(sc)})}
