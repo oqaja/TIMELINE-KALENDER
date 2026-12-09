@@ -547,6 +547,27 @@ svg.off .rm-t.sm{font-size:15px}
 .nowline{border-top:2px solid #ff4d2e;position:relative;margin:2px 0}
 .nowline span{position:absolute;right:0;top:-10px;background:#ff4d2e;color:#fff;font-size:10px;font-weight:800;padding:1px 6px;border-radius:999px}
 .dv-empty{color:var(--muted);font-size:14px;padding:18px 4px}
+/* Komentar YT */
+body.v-kom .main,body.v-kom .dnav{display:none}
+.km-send{display:flex;align-items:center;gap:10px;flex-wrap:wrap;background:#111;color:#fff;border-radius:14px;padding:10px 12px;margin:10px 0}
+.km-send span{flex:1;min-width:200px;font-size:13.5px;line-height:1.35}.km-send button{background:#ffc131;border-color:#ffc131;color:#111;font-weight:700}
+.km-send button[disabled]{opacity:.45}
+.km-g{display:flex;flex-direction:column;gap:10px}
+.km{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:12px}
+.km.ok{opacity:.78}
+.km-v{font-size:12px;color:var(--muted);display:flex;gap:6px;align-items:center;flex-wrap:wrap}.km-v a{color:inherit;font-weight:600;text-decoration:none}.km-v a:hover{text-decoration:underline}
+.km-h{display:flex;gap:8px;align-items:baseline;flex-wrap:wrap;margin-top:6px}.km-h b{font-size:13.5px}.km-h small{color:var(--muted);font-size:12px}
+.km-t{font-size:14.5px;line-height:1.45;margin:4px 0 0;white-space:pre-wrap;word-break:break-word}
+.km-r{margin:8px 0 0 12px;padding-left:10px;border-left:2px solid var(--line);display:flex;flex-direction:column;gap:6px}
+.km-r div{font-size:13px;line-height:1.4;white-space:pre-wrap;word-break:break-word}.km-r div b{font-size:12.5px;margin-right:6px}.km-r .ch b{color:#c2410c}
+.km-b{display:inline-flex;align-items:center;font-size:11.5px;font-weight:700;padding:3px 9px;border-radius:99px;background:#f1f0ea;color:#555}
+.km-b.antri{background:#fff3dc;color:#8a5200}.km-b.terkirim,.km-b.dibalas{background:#e3f5e8;color:#14692e}.km-b.gagal{background:#ffe7e1;color:#a3290f}
+.km-q{margin-top:10px;background:#fffaf0;border:1px dashed #f0c56b;border-radius:10px;padding:8px 10px;font-size:13.5px;line-height:1.4;white-space:pre-wrap;word-break:break-word}
+.km-q .row{display:flex;gap:10px;margin-top:6px}.km-q .lnk,.km .lnk{border:0;background:none;color:var(--muted);text-decoration:underline;font:inherit;font-size:12.5px;cursor:pointer;padding:0}
+.km-n{font-size:12.5px;color:#a3290f;margin-top:6px}
+.km-w{margin-top:10px;display:flex;flex-direction:column;gap:6px}.km-w textarea{font:inherit;font-size:16px;border:1px solid var(--line);border-radius:10px;padding:8px 10px;min-height:64px;resize:vertical;background:#fff}
+.km-w .row{display:flex;gap:8px;justify-content:flex-end}
+@media(max-width:700px){.km-tiles{grid-template-columns:repeat(3,minmax(0,1fr))!important}}
 .pvb{font-size:9px;font-weight:800;background:#eee;border:1px dashed #999;border-radius:4px;padding:0 4px;margin-left:6px;vertical-align:1px;color:#555}
 @media(max-width:640px){.crow{grid-template-columns:44px minmax(0,1fr);gap:4px 8px;padding:10px 2px}.crow .ak{display:none}.crow .pcs{grid-column:2;justify-content:flex-start}.crow .jm{font-size:13px}.crow .tt b{font-size:13px}
   .dayview{padding:12px}.slot{grid-template-columns:44px 34px 1fr auto;gap:8px;padding:10px 2px}.slot .ak{display:none}.akm{display:inline}.slot .jm{font-size:13px}.slot .tt b{font-size:13px}.st{font-size:10px;padding:3px 7px}}
@@ -595,6 +616,7 @@ svg.off .rm-t.sm{font-size:15px}
   <section class="dayview todoview" id="todoView" hidden></section>
   <section class="statview" id="statView" hidden></section>
   <section class="statview" id="insView" hidden></section>
+  <section class="statview" id="komView" hidden></section>
   <section class="statview" id="smoView" hidden></section>
   <section class="statview" id="dealView" hidden></section>
   <section class="statview" id="mktView" hidden></section>
@@ -913,7 +935,7 @@ function navTo(){setRange();render();const mf=`${viewY}-${String(viewM+1).padSta
 setRange();
 const hidden=new Set();let hidePv=false;
 let view='cal';try{view=localStorage.getItem('sp-timeline-view')||'cal'}catch(e){}
-if(!['mkt','deal','cal','week','day','todo','stat','ins','smo','nsp','fp'].includes(view))view=view==='map'?'todo':'cal';
+if(!['mkt','deal','cal','week','day','todo','stat','ins','kom','smo','nsp','fp'].includes(view))view=view==='map'?'todo':'cal';
 let dayK=null; // tanggal di menu Upload Harian (default: hari ini)
 
 const pad=n=>String(n).padStart(2,'0');
@@ -1913,6 +1935,87 @@ function renderTodo(){
   tv.querySelectorAll('.td-prog span[data-w]').forEach(sp=>sp.onclick=()=>{tdWho=tdWho===sp.dataset.w?'':sp.dataset.w;tdSave();render()});
   const ds=tv.querySelector('#tdDateSel');if(ds)ds.onchange=e=>{if(e.target.value)goDay(e.target.value)};
 }
+// ===================== KOMENTAR YT (Data > Komentar YT) =====================
+// Komentar YouTube SP dari tab "Youtube Sp Comments" (spreadsheet insight, ditarik Comments Tracker tiap ±30 menit).
+// Balasan disimpan ke antrian dulu, terus dikirim sekaligus lewat tombol "Kirim semua balasan".
+const KOM={d:null,err:'',loading:false,f:'belum',q:'',vid:'',open:{},drafts:{},busy:false};
+const komSt=t=>t.q&&t.q.status==='Antri'?'antri':t.q&&t.q.status==='Gagal'?'gagal':t.replied?'dibalas':'belum';
+async function loadKom(force){
+  if(KOM.loading)return;KOM.loading=true;KOM.err='';
+  try{
+    if(window.__YTK){await new Promise(r=>setTimeout(r,200));KOM.d=KOM.d&&!force?KOM.d:JSON.parse(JSON.stringify(window.__YTK))}
+    else{if(!API)throw new Error('Belum nyambung ke Sheet — klik ⚙');
+      const r=await fetch(API+(API.includes('?')?'&':'?')+'ytk=1&days=30',{cache:'no-store'}),d=await r.json();
+      if(d.ver)scriptVer=d.ver;
+      if(!d.ok||!d.ytk)throw new Error(d.error?String(d.error).replace(/^Error:\s*/,'').replace(/^ytk:\s*/,''):(scriptVer&&scriptVer<21?'Script belum versi terbaru — jalanin updateSekarang di Apps Script':'Gagal narik komentar'));
+      KOM.d=d.ytk}
+  }catch(e){KOM.err=String(e.message||e)}
+  KOM.loading=false;if(view==='kom')renderKom()}
+async function komPost(op,then){
+  if(window.__YTK){return then({ok:true,id:'yr'+Date.now().toString(36),n:(KOM.d.threads||[]).filter(t=>t.q&&t.q.status==='Antri').length})}
+  if(!API){toast('Belum nyambung ke Sheet');return}
+  if(scriptVer&&scriptVer<21){toast('Script belum versi terbaru — jalanin updateSekarang di Apps Script.');return}
+  if(!PIN){askPin(v=>{savePin(v);komPost(op,then)});return}
+  try{then(await apiPost(op))}
+  catch(e){const m=String(e.message||e);if(/pin_wrong/.test(m)){savePin('');toast('PIN salah, coba lagi.');return}
+    toast('Gagal: '+m.replace(/^Error:\s*/,'').replace(/^ytk:\s*/,'').slice(0,120))}
+}
+function renderKom(){
+  document.getElementById('filters').innerHTML=`<span class="status" id="status">${API||window.__YTK?'Komentar YouTube SP · 30 hari terakhir':'Belum nyambung ke Sheet — klik ⚙'}</span>`;
+  const v=document.getElementById('komView');
+  if(!KOM.d){v.innerHTML=`<div class="dv-empty">${KOM.err?esc(KOM.err)+' <button class="lnk" id="komRe">Coba lagi</button>':'Narik komentar YouTube…'}</div>`;
+    const rb=v.querySelector('#komRe');if(rb)rb.onclick=()=>{KOM.err='';renderKom();loadKom(true)};if(!KOM.err)loadKom();return}
+  const L=KOM.d.threads||[],vids=[...new Map(L.map(t=>[t.vid,t.video])).entries()];
+  const cnt={belum:0,antri:0,dibalas:0,gagal:0};L.forEach(t=>cnt[komSt(t)]++);
+  const nAntri=L.filter(t=>t.q&&t.q.status==='Antri').length;
+  const q=KOM.q.trim().toLowerCase();
+  const shown=L.filter(t=>(KOM.f==='all'||komSt(t)===KOM.f||(KOM.f==='belum'&&komSt(t)==='gagal'))&&(!KOM.vid||t.vid===KOM.vid)&&(!q||(t.nama+' '+t.text+' '+t.video).toLowerCase().includes(q)));
+  const when=s=>{if(!s)return '';const [d,h]=s.split(' '),[y,m,dd]=d.split('-').map(Number);return `${dd} ${BULAN[m-1].slice(0,3)}${y!==now.getFullYear()?' '+y:''} · ${h||''}`};
+  const badge=t=>{const st=komSt(t);return st==='antri'?'<span class="km-b antri">Antri dikirim</span>':st==='gagal'?'<span class="km-b gagal">Gagal kirim</span>':st==='dibalas'?'<span class="km-b dibalas">Udah dibalas</span>':''};
+  const card=t=>{const st=komSt(t),open=KOM.open[t.id]||st==='gagal';
+    return `<article class="km${st==='dibalas'?' ok':''}" data-id="${esc(t.id)}">
+      <div class="km-v"><a href="https://www.youtube.com/watch?v=${encodeURIComponent(t.vid)}&lc=${encodeURIComponent(t.id)}" target="_blank" rel="noopener">▶ ${esc(t.video||t.vid)}</a></div>
+      <div class="km-h"><b>${esc(t.nama)}</b><small>${esc(when(t.at))}${t.likes?' · 👍 '+t.likes:''}</small>${badge(t)}</div>
+      <p class="km-t">${esc(t.text)}</p>
+      ${t.replies&&t.replies.length?`<div class="km-r">${t.replies.map(r=>`<div class="${r.ch?'ch':''}"><b>${esc(r.nama)}</b>${esc(r.text)}</div>`).join('')}</div>`:''}
+      ${t.q&&t.q.status==='Antri'&&!KOM.open[t.id]?`<div class="km-q"><b>Balasan lo (antri):</b> ${esc(t.q.text)}<div class="row"><button class="lnk" data-a="edit">Edit</button><button class="lnk" data-a="cancel">Batal</button></div></div>`:''}
+      ${t.q&&t.q.status==='Gagal'?`<div class="km-n">Gagal kirim: ${esc(t.q.note||'tanpa keterangan')}. Simpan lagi buat ngantriin ulang.</div>`:''}
+      ${t.q&&t.q.status==='Terkirim'?`<div class="km-q" style="background:#f0faf2;border-color:#9fd8ad"><b>Lo balas:</b> ${esc(t.q.text)}</div>`:''}
+      ${open?`<div class="km-w"><textarea data-k="txt" placeholder="Tulis balasan…">${esc(KOM.drafts[t.id]!=null?KOM.drafts[t.id]:(t.q&&t.q.status!=='Terkirim'&&t.q.status!=='Batal'?t.q.text:''))}</textarea>
+        <div class="row"><button data-a="close">Tutup</button><button class="primary" data-a="save">Simpan ke antrian</button></div></div>`
+        :(st!=='antri'?`<div style="margin-top:8px"><button class="lnk" data-a="open">${st==='dibalas'?'Balas lagi':'Balas'}</button></div>`:'')}
+    </article>`};
+  v.innerHTML=`<div class="dv-top"><h2>Komentar YouTube<small>Channel Shoe Police · balasan dikumpulin dulu, terus dikirim sekaligus</small></h2>
+      <span class="dvact"><button id="komRe" title="Tarik ulang">⟳</button></span></div>
+    <div class="km-send"><span>${nAntri?`<b>${nAntri} balasan</b> nunggu dikirim. Dikirim atas nama channel SP, muncul di YouTube ±1–2 menit setelah diklik.`:'Belum ada balasan yang antri. Tulis balasan di komentar mana pun, terus kirim sekaligus dari sini.'}</span><button id="komSend" ${nAntri&&!KOM.busy?'':'disabled'}>${KOM.busy?'Ngirim…':'Kirim semua balasan'+(nAntri?' ('+nAntri+')':'')}</button></div>
+    <div class="dl-tiles km-tiles" style="grid-template-columns:repeat(3,minmax(0,1fr))"><div class="${cnt.belum+cnt.gagal?'warn':''}"><b>${cnt.belum+cnt.gagal}</b><span>belum dibalas</span></div><div><b>${cnt.antri}</b><span>antri dikirim</span></div><div><b>${cnt.dibalas}</b><span>udah dibalas</span></div></div>
+    <div class="dl-f"><span class="chips">${[['belum','Belum dibalas'],['antri','Antri'],['dibalas','Udah dibalas'],['all','Semua']].map(([k,l])=>`<span class="chip-f${KOM.f===k?' on':''}" data-f="${k}">${l}</span>`).join('')}</span>
+      <select id="komVid" style="font:inherit;font-size:14px;border:1px solid var(--line);border-radius:10px;padding:7px 8px;background:var(--card);max-width:100%"><option value="">Semua video</option>${vids.map(([id,t])=>`<option value="${esc(id)}"${KOM.vid===id?' selected':''}>${esc((t||id).slice(0,60))}</option>`).join('')}</select>
+      <input id="komQ" type="search" placeholder="Cari komentar / nama…" value="${esc(KOM.q)}"></div>
+    <div class="km-g">${shown.map(card).join('')||`<div class="dv-empty">${L.length?'Nggak ada komentar yang cocok sama filter ini.':'Belum ada komentar 30 hari terakhir.'}</div>`}</div>`;
+  v.querySelectorAll('[data-f]').forEach(c=>c.onclick=()=>{KOM.f=c.dataset.f;renderKom()});
+  v.querySelector('#komVid').onchange=e=>{KOM.vid=e.target.value;renderKom()};
+  const qi=v.querySelector('#komQ');qi.oninput=()=>{KOM.q=qi.value;clearTimeout(KOM.qt);KOM.qt=setTimeout(()=>{renderKom();const n=document.getElementById('komQ');if(n){n.focus();n.setSelectionRange(n.value.length,n.value.length)}},250)};
+  v.querySelector('#komRe').onclick=()=>{KOM.d=null;renderKom();loadKom(true)};
+  v.querySelector('#komSend').onclick=()=>{if(!nAntri||KOM.busy)return;KOM.busy=true;renderKom();
+    komPost({op:'ytkSend'},d=>{KOM.busy=false;
+      L.forEach(t=>{if(t.q&&t.q.status==='Antri')t.q={...t.q,status:'Dikirim'}});renderKom();
+      toast(`${d.n||nAntri} balasan lagi dikirim ke YouTube. Status di sini ke-update ±2 menit lagi.`);
+      clearTimeout(KOM.rt);KOM.rt=setTimeout(()=>{if(view==='kom')loadKom(true)},120000)});
+    setTimeout(()=>{if(KOM.busy){KOM.busy=false;renderKom()}},30000)};
+  v.querySelectorAll('.km').forEach(el=>{const t=L.find(x=>x.id===el.dataset.id);if(!t)return;
+    const ta=el.querySelector('textarea');if(ta){ta.oninput=()=>{KOM.drafts[t.id]=ta.value};if(KOM.open[t.id]===1){ta.focus();KOM.open[t.id]=true}}
+    el.querySelectorAll('[data-a]').forEach(b=>b.onclick=()=>{const a=b.dataset.a;
+      if(a==='open'||a==='edit'){KOM.open[t.id]=1;renderKom();return}
+      if(a==='close'){delete KOM.open[t.id];delete KOM.drafts[t.id];renderKom();return}
+      if(a==='cancel'){komPost({op:'ytkCancel',id:t.q.id},()=>{t.q={...t.q,status:'Batal'};renderKom();toast('Balasan dibatalin')});return}
+      if(a==='save'){const txt=(ta&&ta.value||'').trim();if(!txt){toast('Balasannya masih kosong');return}
+        b.disabled=true;b.textContent='Nyimpen…';
+        komPost({op:'ytkSave',cid:t.id,vid:t.vid,komentar:t.text,text:txt},d=>{t.q={...(t.q||{}),id:d.id||(t.q&&t.q.id),text:txt,status:'Antri',note:''};
+          delete KOM.open[t.id];delete KOM.drafts[t.id];renderKom();toast('Masuk antrian. Klik "Kirim semua balasan" kalau udah selesai.')});
+        setTimeout(()=>{if(b.isConnected){b.disabled=false;b.textContent='Simpan ke antrian'}},20000)}})});
+}
+
 // ===================== BRAND DEAL (tab SOW BRAND DEAL) =====================
 const SOW={list:null,err:'',loading:false,m:'',f:'open',q:''};
 const SOW_F=[['car','stCar','Carousel'],['vp','stVp','Video Pendek'],['vpj','stVpj','Video Panjang'],['sto','stSto','Story'],['aff','stAff','Affiliate']];
@@ -2268,7 +2371,7 @@ function mktUpload(files){
       catch(e){b.disabled=false;b.textContent='Simpan';toast('Gagal: '+String(e.message||e).slice(0,90))}};
   };show()}
 
-const NAVG={cal:[['cal','Bulanan'],['week','Mingguan'],['day','Harian']],ide:[['smo','Ide SP'],['nsp','Ide NSP'],['fp','Ide FP']],tim:[['todo','To-do']],data:[['stat','Ringkasan'],['ins','Insight']],deal:[['deal','Brand Deal'],['mkt','Marketing 🔒']]};
+const NAVG={cal:[['cal','Bulanan'],['week','Mingguan'],['day','Harian']],ide:[['smo','Ide SP'],['nsp','Ide NSP'],['fp','Ide FP']],tim:[['todo','To-do']],data:[['stat','Ringkasan'],['ins','Insight'],['kom','Komentar YT']],deal:[['deal','Brand Deal'],['mkt','Marketing 🔒']]};
 const grpOf=v=>Object.keys(NAVG).find(g=>NAVG[g].some(x=>x[0]===v))||'cal';
 // status sambungan Sheet → titik kecil di tombol ⟳ (teks lengkapnya di tooltip)
 function syncDot(){const d=document.getElementById('syncDot'),s=statusEl(),t=s?s.textContent:'';if(!d)return;
@@ -2288,6 +2391,8 @@ function render(){
   document.body.classList.toggle('v-mkt',view==='mkt');
   document.body.classList.toggle('v-deal',view==='deal');
   document.getElementById('insView').hidden=view!=='ins';
+  document.getElementById('komView').hidden=view!=='kom';
+  document.body.classList.toggle('v-kom',view==='kom');
   document.getElementById('todoView').hidden=view!=='todo';
   document.getElementById('dayView').hidden=view!=='day';
   document.getElementById('weekView').hidden=view!=='week';
@@ -2302,6 +2407,7 @@ function render(){
   if(view==='todo')return renderTodo();
   if(view==='stat')return renderStat();
   if(view==='ins')return renderIns();
+  if(view==='kom')return renderKom();
   if(IDE_VIEWS.includes(view))return renderSmo();
   if(view==='deal')return renderDeal();
   if(view==='mkt')return renderMkt();
@@ -2628,6 +2734,7 @@ function cleanBody(){
   <section class="dayview todoview" id="todoView" hidden></section>
   <section class="statview" id="statView" hidden></section>
   <section class="statview" id="insView" hidden></section>
+  <section class="statview" id="komView" hidden></section>
   <section class="statview" id="smoView" hidden></section>
   <section class="statview" id="dealView" hidden></section>
   <section class="statview" id="mktView" hidden></section>
