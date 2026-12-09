@@ -25,7 +25,7 @@
  *              daftar '<nama>_hapus' = pilihan yang disembunyiin, mis. tim_hapus = orang yang dihapus dari daftar)
  */
 const TZ = 'Asia/Jakarta';
-const SCRIPT_VER = 19; // kalender pakai fitur baru (cek bentrok, preview per kolom) cuma kalau versi ini >= 2
+const SCRIPT_VER = 20; // kalender pakai fitur baru (cek bentrok, preview per kolom) cuma kalau versi ini >= 2
 const JENIS = { carousel: 'Desain', short: 'Video Pendek', long: 'Video Panjang', story: 'Story' };
 
 // key di kalender  ->  nama header di sheet
@@ -927,6 +927,141 @@ function color_(brand, color) {
   bs.appendRow([b, color]);
 }
 
+
+// ===================== POST ID YT VIDEO PANJANG (otomatis dari "Shoe Police - Content Insights" > Landscape Videos) =====================
+// Video Panjang diupload manual, jadi POST ID YT-nya diambil dari data insight. Aturan cocok:
+//  1) baris KALENDER KONTEN: JENIS = Video Panjang, AKUN SP (atau kosong), POST ID YT kosong, TANGGAL <= hari ini
+//  2) kandidat = video di Landscape Videos dengan tanggal (WIB) yang sama; kalau nggak ada, +1 hari asal judulnya mirip
+//  3) >1 kandidat / >1 baris di tanggal itu -> dipasangkan berdasarkan jam terdekat ke JAM UP YT
+//  4) 1 video cuma buat 1 baris, video yang Video ID-nya udah dipakai baris lain dilewatin
+//  5) yang meragukan (jam jauh + judul nggak mirip) dilewatin, bukan ditebak
+// Ketemu -> isi POST ID YT + STATUS YT = Uploaded. Jalan tiap jam (06-23 WIB) lewat pemicu "tiapJam" di Loader.
+const YTL_SS_ID = '1bv0i1ZdjNg8emGRHZL4zUWt-2n6o68_ug-shuZOIWr8', YTL_TAB = 'Landscape Videos';
+const YTL_BULAN = { jan: 1, feb: 2, mar: 3, apr: 4, may: 5, mei: 5, jun: 6, jul: 7, aug: 8, agu: 8, agt: 8, sep: 9, oct: 10, okt: 10, nov: 11, dec: 12, des: 12 };
+function ytlWhen_(v) { // "07 Dec 2026 14:28" / Date -> {date:'yyyy-MM-dd', min}
+  if (v instanceof Date) return { date: Utilities.formatDate(v, 'Asia/Jakarta', 'yyyy-MM-dd'), min: +Utilities.formatDate(v, 'Asia/Jakarta', 'H') * 60 + +Utilities.formatDate(v, 'Asia/Jakarta', 'm') };
+  const m = String(v || '').trim().match(/^(\d{1,2})[\s\-\/]+([A-Za-z]{3})[A-Za-z]*[\s\-\/]+(\d{4})(?:[\sT,]+(\d{1,2})[:.](\d{2}))?/);
+  if (!m || !YTL_BULAN[m[2].toLowerCase()]) return null;
+  return { date: m[3] + '-' + String(YTL_BULAN[m[2].toLowerCase()]).padStart(2, '0') + '-' + String(m[1]).padStart(2, '0'), min: m[4] ? +m[4] * 60 + +m[5] : null };
+}
+function ytlJam_(v) { const m = String(v || '').match(/(\d{1,2})\s*[.,:]\s*(\d{2})/); return m ? +m[1] * 60 + +m[2] : null; }
+function ytlTok_(s) {
+  const stop = { yang: 1, dan: 1, ini: 1, itu: 1, buat: 1, dari: 1, kita: 1, the: 1, vs: 1, sama: 1, jadi: 1, bisa: 1, gak: 1, lebih: 1 };
+  return String(s || '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').split(' ').filter(function (w) { return w.length >= 3 && !stop[w]; });
+}
+function ytlSim_(a, b) {
+  const A = ytlTok_(a), B = {}; ytlTok_(b).forEach(function (w) { B[w] = 1; });
+  if (!A.length) return 0;
+  const hit = A.filter(function (w) { return B[w] || Object.keys(B).some(function (x) { return x.length >= 5 && w.length >= 5 && (x.indexOf(w) === 0 || w.indexOf(x) === 0); }); }).length;
+  return hit / Math.min(A.length, Math.max(1, Object.keys(B).length));
+}
+function ytlAddDay_(d, n) { const t = new Date(d + 'T00:00:00Z'); t.setUTCDate(t.getUTCDate() + n); return t.toISOString().slice(0, 10); }
+function ytLongMatch_(dry) {
+  const lk = LockService.getScriptLock();
+  if (!lk.tryLock(20000)) return { ok: false, error: 'lagi ada proses lain, coba sebentar lagi' };
+  try {
+    // 1) video dari Landscape Videos
+    const vs = SpreadsheetApp.openById(YTL_SS_ID).getSheetByName(YTL_TAB);
+    if (!vs) throw new Error('Tab "' + YTL_TAB + '" nggak ketemu di Content Insights');
+    const vh = vs.getRange(1, 1, 1, vs.getLastColumn()).getDisplayValues()[0].map(function (h) { return String(h).trim().toLowerCase(); });
+    const ci = function (n) { return vh.indexOf(n); }, cT = ci('judul video'), cD = ci('tanggal upload'), cI = ci('video id');
+    if (cT < 0 || cD < 0 || cI < 0) throw new Error('Kolom Judul Video / Tanggal Upload / Video ID nggak ketemu di ' + YTL_TAB);
+    const vn = vs.getLastRow() - 1, vraw = vn > 0 ? vs.getRange(2, 1, vn, vh.length).getDisplayValues() : [];
+    const vids = [];
+    vraw.forEach(function (r) {
+      const id = String(r[cI] || '').trim(), w = ytlWhen_(r[cD]);
+      if (/^[\w-]{11}$/.test(id) && w) vids.push({ id: id, title: String(r[cT] || '').trim(), date: w.date, min: w.min });
+    });
+    // 2) baris KALENDER KONTEN
+    const sh = kkSheet_(), c = kkCols_(sh), last = sh.getLastRow();
+    if (!c.idYT || !c.type) throw new Error('Kolom POST ID YT / JENIS KONTEN nggak ketemu');
+    const rng = sh.getRange(2, 1, Math.max(0, last - 1), c._width), raw = rng.getValues(), disp = rng.getDisplayValues();
+    const today = Utilities.formatDate(new Date(), 'Asia/Jakarta', 'yyyy-MM-dd'), used = {}, need = [], vpDates = {};
+    for (let i = 0; i < disp.length; i++) {
+      const pid = String(disp[i][c.idYT - 1] || '').trim();
+      const isVP = String(disp[i][c.type - 1] || '').trim().toLowerCase() === 'video panjang';
+      if (isVP) { const dd = kkDate_(raw[i][c.date - 1]) || date_(disp[i][c.date - 1]); if (dd) vpDates[dd] = 1; }
+      if (pid) { used[pid] = 1; const m = pid.match(/(?:v=|youtu\.be\/|shorts\/)([\w-]{11})/); if (m) used[m[1]] = 1; continue; }
+      if (!isVP) continue;
+      const akun = c.akun ? String(disp[i][c.akun - 1] || '').trim().toUpperCase() : '';
+      if (akun && akun !== 'SP') continue;
+      const date = kkDate_(raw[i][c.date - 1]) || date_(disp[i][c.date - 1]), title = String(disp[i][c.title - 1] || '').trim();
+      if (!date || !title || date > today) continue;
+      need.push({ row: i + 2, title: title, date: date, jam: c.jamYT ? ytlJam_(disp[i][c.jamYT - 1]) : null });
+    }
+    const free = vids.filter(function (v) { return !used[v.id]; });
+    // 3) pasangkan per tanggal
+    const byDate = {};
+    need.forEach(function (n) { (byDate[n.date] = byDate[n.date] || []).push(n); });
+    const filled = [], skipped = [], taken = {};
+    Object.keys(byDate).sort().forEach(function (d) {
+      const rows = byDate[d];
+      let cands = free.filter(function (v) { return v.date === d && !taken[v.id]; }), plus1 = false;
+      // nggak ada video di tanggal itu -> coba H+1 (tayang lewat tengah malam / mundur sehari).
+      // Kalau H+1 punya baris Video Panjang sendiri, video H+1 cuma boleh dipakai kalau judulnya jelas mirip.
+      if (!cands.length) { cands = free.filter(function (v) { return v.date === ytlAddDay_(d, 1) && !taken[v.id]; }); plus1 = true; }
+      const p1Own = plus1 && vpDates[ytlAddDay_(d, 1)];
+      const pairs = [];
+      rows.forEach(function (r) {
+        cands.forEach(function (v) {
+          const sim = ytlSim_(r.title, v.title), dt = r.jam != null && v.min != null ? Math.abs(r.jam - v.min) : null;
+          const ok = plus1 ? (sim >= 0.34 || (!p1Own && (sim >= 0.2 || (dt != null && dt <= 60))))
+            : (sim >= 0.2 || (dt != null && dt <= 120) || (rows.length === 1 && cands.length === 1));
+          if (ok) pairs.push({ r: r, v: v, sim: sim, cost: plus1 ? 1 - sim : (dt != null ? dt : 600) - sim * 60 });
+        });
+      });
+      pairs.sort(function (a, b) { return a.cost - b.cost; });
+      const done = {};
+      pairs.forEach(function (p) {
+        if (done[p.r.row] || taken[p.v.id]) return;
+        done[p.r.row] = 1; taken[p.v.id] = 1;
+        filled.push({ row: p.r.row, title: p.r.title, date: d, id: p.v.id, ytTitle: p.v.title, ytDate: p.v.date, sim: Math.round(p.sim * 100) / 100 });
+      });
+      rows.forEach(function (r) {
+        if (done[r.row]) return;
+        skipped.push({ row: r.row, title: r.title, date: d,
+          why: !cands.length ? 'belum ada videonya di Landscape Videos (tanggal ini / H+1)'
+            : (plus1 ? 'nggak ada video di tanggal ini; ' : '') + 'kandidat ' + (plus1 ? 'H+1' : 'di tanggal ini') + ' jam & judulnya beda jauh',
+          cands: cands.slice(0, 3).map(function (v) { return { id: v.id, title: v.title, date: v.date, jam: v.min != null ? String(Math.floor(v.min / 60)).padStart(2, '0') + ':' + String(v.min % 60).padStart(2, '0') : '' }; }) });
+      });
+    });
+    // 4) tulis
+    if (!dry && filled.length) {
+      filled.forEach(function (f) {
+        const cell = sh.getRange(f.row, c.idYT); cell.setNumberFormat('@'); cell.setValue(f.id);
+        if (c.stYT) sh.getRange(f.row, c.stYT).setValue('Uploaded');
+      });
+      SpreadsheetApp.flush(); bumpRev_();
+    }
+    const res = { ok: true, ver: SCRIPT_VER, dry: !!dry, at: new Date().toISOString(), filled: filled, skipped: skipped.slice(-30), videos: vids.length };
+    if (!dry) try { PropertiesService.getScriptProperties().setProperty('YTL_LAST', JSON.stringify({ at: res.at, filled: filled.slice(-20), skipped: res.skipped })); } catch (e) {}
+    return res;
+  } finally { lk.releaseLock(); }
+}
+// pilih manual dari daftar "perlu dicek": isi POST ID YT 1 baris (cuma kalau barisnya Video Panjang & masih kosong)
+function ytLongSet_(row, id) {
+  row = parseInt(row, 10); id = String(id || '').trim();
+  if (!(row >= 2) || !/^[\w-]{11}$/.test(id)) throw new Error('ytLongSet: baris / Video ID nggak valid');
+  const lk = LockService.getScriptLock(); lk.waitLock(20000);
+  try {
+    const sh = kkSheet_(), c = kkCols_(sh), v = sh.getRange(row, 1, 1, c._width).getDisplayValues()[0];
+    if (String(v[c.type - 1] || '').trim().toLowerCase() !== 'video panjang') throw new Error('baris ' + row + ' bukan Video Panjang (urutan sheet berubah?) — klik Cocokin sekarang dulu');
+    if (String(v[c.idYT - 1] || '').trim()) throw new Error('POST ID YT baris ini udah keisi');
+    const cell = sh.getRange(row, c.idYT); cell.setNumberFormat('@'); cell.setValue(id);
+    if (c.stYT) sh.getRange(row, c.stYT).setValue('Uploaded');
+    SpreadsheetApp.flush(); bumpRev_();
+    try { const L = ytLongLast_(); if (L) { L.skipped = (L.skipped || []).filter(function (x) { return x.row !== row; }); PropertiesService.getScriptProperties().setProperty('YTL_LAST', JSON.stringify(L)); } } catch (e) {}
+    return { ok: true, row: row, id: id };
+  } finally { lk.releaseLock(); }
+}
+function ytLongLast_() { try { return JSON.parse(PropertiesService.getScriptProperties().getProperty('YTL_LAST') || 'null'); } catch (e) { return null; } }
+// dipanggil pemicu "tiapJam" di Loader. Jam 00-05 WIB dilewatin biar hemat kuota.
+function tiapJam_() {
+  const h = +Utilities.formatDate(new Date(), 'Asia/Jakarta', 'H');
+  if (h < 6) return;
+  try { ytLongMatch_(false); } catch (e) { console.warn('ytLongMatch_: ' + e); }
+}
+
 // ===================== KALENDER KONTEN (DASHBOARD KULTURAMA V1) =====================
 const DASH_ID = '1raiIO1HccW7IxN9bh9BqUJ7DOHDVBN05GKRQ5xrrfeI';
 const DASH_TAB = 'KALENDER KONTEN';
@@ -1116,6 +1251,7 @@ function doGet(e) {
     try { return out_({ ok: true, ver: SCRIPT_VER, brief: briefRead_({ row: p.row, title: p.title }, p.src) }); }
     catch (err) { return out_({ ok: false, ver: SCRIPT_VER, error: String(err) }); }
   }
+  if (p.ytl === '1') return out_({ ok: true, ver: SCRIPT_VER, last: ytLongLast_() }); // hasil terakhir cocokin POST ID YT Video Panjang
   if (p.isi === '1' || p.isi === 'thumb') { // isi konten: file di SIAP UPLOAD + caption BRIEF 2026
     try { return out_(p.isi === 'thumb' ? isiThumb_(p.id, p.sz) : isiKonten_(p.title || '')); }
     catch (err) { return out_({ ok: false, ver: SCRIPT_VER, error: String(err) }); }
@@ -1257,6 +1393,8 @@ function doPost(e) {
   try { pinCheck_(op0.pin); } catch (err) { return out_({ ok: false, error: String(err) }); }
   if (op0.op === 'checkPin') return out_({ ok: true });
   if (op0.op === 'invoiceSave') { try { return out_(invoiceSave_(op0)); } catch (err) { return out_({ ok: false, error: String(err) }); } }
+  if (op0.op === 'ytLongSet') { try { return out_(ytLongSet_(op0.row, op0.id)); } catch (err) { return out_({ ok: false, error: String(err) }); } }
+  if (op0.op === 'ytLongMatch') { try { return out_(ytLongMatch_(!!op0.dry)); } catch (err) { return out_({ ok: false, error: String(err) }); } }
   if (op0.op === 'invNextRef') { try { return out_(invNextRef_(op0.ym)); } catch (err) { return out_({ ok: false, error: String(err) }); } }
   const lock = LockService.getScriptLock();
   lock.waitLock(25000);

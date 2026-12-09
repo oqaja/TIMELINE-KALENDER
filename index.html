@@ -445,6 +445,11 @@ svg.off .rm-t.sm{font-size:15px}
 .isi-st iframe{width:min(100%,calc((100dvh - 140px) * 9 / 16));aspect-ratio:9/16;max-height:calc(100dvh - 140px);border:0;border-radius:12px;background:#000}
 .isi-nt{color:#bbb;font-size:11.5px;text-align:center;max-width:420px;margin:8px 0 0}
 .isi-nv{position:absolute;top:50%;transform:translateY(-50%);width:44px;height:44px;border-radius:50%;border:0;background:rgba(255,255,255,.85);font-size:26px;line-height:1;cursor:pointer}.isi-nv.p{left:12px}.isi-nv.n{right:12px}.isi-nv:disabled{opacity:.25}
+.ytl{border:1px solid var(--line);border-radius:14px;background:#fff;margin-bottom:12px}.ytl summary{cursor:pointer;padding:10px 12px;font-weight:800;font-size:14px;list-style:none}.ytl summary::-webkit-details-marker{display:none}.ytl summary small{font-weight:500;color:var(--muted);font-size:12px;margin-left:4px}.ytl summary b{color:#a3261a}
+.ytl-b{padding:0 12px 12px;display:grid;gap:8px}.ytl-b p{margin:0;font-size:12.5px}.ytl-b h5{margin:6px 0 0;font-size:11px;letter-spacing:.06em;text-transform:uppercase;color:var(--muted)}
+.ytl-r{border:1px solid #f0d9a8;background:#fffaf0;border-radius:10px;padding:8px 10px;display:grid;gap:6px}.ytl-r b{display:block;font-size:13px}.ytl-r small{font-size:12px;color:var(--muted)}
+.ytl-c{display:flex;align-items:center;gap:8px;font-size:12.5px}.ytl-c span{flex:1;min-width:0}.ytl-c button{border:0;background:#111;color:#fff;border-radius:99px;font:inherit;font-size:12px;font-weight:700;padding:4px 12px;cursor:pointer}
+.ytl-f{font-size:12.5px}.ytl-f small{color:var(--muted)}.ytl-go{justify-self:start;border:1px solid var(--line);background:#fff;border-radius:99px;padding:6px 14px;font:inherit;font-size:13px;font-weight:700;cursor:pointer}
 .insg{display:grid;grid-template-columns:repeat(auto-fill,minmax(180px,1fr));gap:8px}
 .insc{display:flex;flex-direction:column;gap:2px;border:1px solid var(--line);border-radius:12px;padding:10px 12px;color:inherit;text-decoration:none;font-size:12px}
 .insc:hover{background:#f7f6f1}.insc b{font-size:20px;line-height:1.1;margin-top:4px}.insc i.pf{align-self:flex-start}
@@ -1197,8 +1202,31 @@ function renderIns(){
   document.getElementById('filters').innerHTML=`<span class="status" id="status">${API||window.__INS?'Data dari tab INSIGHT · cuma dibaca':'Belum nyambung ke Sheet — klik ⚙'}</span>`;
   const iv=document.getElementById('insView'),key0=a+'|'+z;
   if(!INS.cache[key0])iv.innerHTML=`<div class="dv-empty">Narik data INSIGHT…</div>`;
-  loadIns(a,z).then(rows=>{if(view==='ins'&&stRange().join('|')===key0)drawIns(rows,a,z)})
-    .catch(e=>{if(view==='ins')iv.innerHTML=`<div class="dv-empty">⚠ ${esc(e.message||e)}</div>`});
+  loadIns(a,z).then(rows=>{if(view==='ins'&&stRange().join('|')===key0){drawIns(rows,a,z);ytlMount()}})
+    .catch(e=>{if(view==='ins'){iv.innerHTML=`<div class="dv-empty">⚠ ${esc(e.message||e)}</div>`;ytlMount()}});
+  if(!YTL.last)ytlLoad().then(ytlMount);else ytlMount();
+}
+
+// ---- POST ID YT Video Panjang: hasil cocokin otomatis (Apps Script tiap jam) + tombol cocokin manual
+const YTL={last:null,busy:false};
+async function ytlLoad(){if(!API)return;try{const r=await fetch(API+(API.includes('?')?'&':'?')+'ytl=1',{cache:'no-store'});const d=await r.json();if(d&&d.ok)YTL.last=d.last||{at:'',filled:[],skipped:[]}}catch(e){}}
+function ytlMount(){
+  const iv=document.getElementById('insView');if(!iv||view!=='ins'||!API)return;
+  let box=document.getElementById('ytlBox');if(!box){box=document.createElement('details');box.id='ytlBox';box.className='ytl';iv.prepend(box)}
+  const L=YTL.last,sk=(L&&L.skipped)||[],fl=(L&&L.filled)||[],open=box.open;
+  const jam=L&&L.at?new Date(L.at).toLocaleString('id-ID',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'}):'';
+  box.innerHTML=`<summary>🎬 POST ID YT Video Panjang <small>${!L?'ngecek…':L.at?`otomatis tiap jam · terakhir ${esc(jam)}`:'belum pernah jalan'}${sk.length?` · <b>${sk.length} perlu dicek</b>`:''}</small></summary>
+    <div class="ytl-b"><p class="mut">Diambil dari Content Insights › Landscape Videos, dicocokin pakai tanggal + JAM UP YT. Ketemu → POST ID YT diisi &amp; STATUS YT jadi Uploaded.</p>
+    ${sk.length?`<h5>Perlu dicek</h5>${sk.map(x=>`<div class="ytl-r"><div><b>${esc(x.title)}</b><small>${esc(fmtDate(x.date))} · ${esc(x.why)}</small></div>${(x.cands||[]).map(v=>`<div class="ytl-c"><span>${esc(v.title)} <small>${esc(v.date)} ${esc(v.jam)}</small></span><button type="button" data-row="${x.row}" data-id="${esc(v.id)}">Pakai</button></div>`).join('')}</div>`).join('')}`:''}
+    ${fl.length?`<h5>Terakhir keisi</h5>${fl.slice(-8).reverse().map(f=>`<div class="ytl-f">✓ ${esc(f.title)} <small>→ ${esc(f.ytTitle.slice(0,70))}</small></div>`).join('')}`:''}
+    <button type="button" class="ytl-go" id="ytlGo"${YTL.busy?' disabled':''}>${YTL.busy?'Nyocokin…':'⟳ Cocokin sekarang'}</button></div>`;
+  box.open=open||(!!sk.length&&!box.dataset.seen);box.ontoggle=()=>{box.dataset.seen=1};
+  box.querySelector('#ytlGo').onclick=async()=>{if(!PIN){toast('Masukin PIN edit dulu');return}
+    YTL.busy=true;ytlMount();try{const d=await apiPost({op:'ytLongMatch'});YTL.last={at:d.at,filled:d.filled,skipped:d.skipped};toast(d.filled.length?d.filled.length+' POST ID YT keisi':'Nggak ada yang baru');if(d.filled.length&&typeof pull==='function')pull()}
+    catch(e){toast(/perintah|dikenal|doPost/.test(e.message)?'Script belum versi terbaru — jalanin updateSekarang':'Gagal: '+e.message.slice(0,80))}YTL.busy=false;ytlMount()};
+  box.querySelectorAll('[data-row]').forEach(b=>b.onclick=async()=>{if(!PIN){toast('Masukin PIN edit dulu');return}b.disabled=true;
+    try{await apiPost({op:'ytLongSet',row:+b.dataset.row,id:b.dataset.id});YTL.last.skipped=YTL.last.skipped.filter(x=>x.row!==+b.dataset.row);toast('POST ID YT diisi');ytlMount();if(typeof pull==='function')pull()}
+    catch(e){b.disabled=false;toast('Gagal: '+e.message.slice(0,90))}});
 }
 function drawIns(all,a,z){
   const iv=document.getElementById('insView'),F=INS.f,[ay,am]=a.split('-').map(Number);

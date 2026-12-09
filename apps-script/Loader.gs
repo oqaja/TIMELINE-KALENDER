@@ -11,6 +11,7 @@
  * Fungsi yang bisa di-Run manual dari editor:
  *   izinSemua      -> SEKALI di awal, buat ngasih izin (Sheet, Drive, Docs, internet) + pasang cek update tiap jam
  *   updateSekarang -> paksa ambil kode terbaru dari GitHub saat itu juga
+ *   pasangTiapJam  -> pasang pemicu kerjaan rutin tiap jam (mis. ngisi POST ID YT Video Panjang). izinSemua juga masang ini.
  */
 const LOADER_SRC = 'https://raw.githubusercontent.com/oqaja/timeline-kalender/main/apps-script/Code.gs';
 const LOADER_TTL = 21600; // detik: simpanan kode di cache (maks 6 jam; diperbarui tiap jam oleh pemicu)
@@ -30,6 +31,7 @@ function izinSemua() {
   // pemicu: ambil kode terbaru dari GitHub tiap jam (dibuang dulu yang lama biar nggak dobel)
   ScriptApp.getProjectTriggers().forEach(function (t) { if (t.getHandlerFunction() === 'updateOtomatis') ScriptApp.deleteTrigger(t); });
   ScriptApp.newTrigger('updateOtomatis').timeBased().everyHours(1).create();
+  pasangTiapJam();
   updateSekarang();
   ['izinDrive', 'izinDocs'].forEach(function (n) { const f = app_(n); if (f) { try { f(); } catch (e) { Logger.log(n + ': ' + e); } } });
 }
@@ -42,6 +44,14 @@ function updateSekarang() {
 }
 
 function updateOtomatis() { try { updateSekarang(); } catch (err) {} }
+
+// kerjaan rutin dari kode utama (tiapJam_ di Code.gs). Pemicunya dipasang sekali; isi kerjaannya bisa nambah tanpa ubah Loader.
+function tiapJam() { const f = app_('tiapJam_'); if (f) f(); }
+function pasangTiapJam() {
+  ScriptApp.getProjectTriggers().forEach(function (t) { if (t.getHandlerFunction() === 'tiapJam') ScriptApp.deleteTrigger(t); });
+  ScriptApp.newTrigger('tiapJam').timeBased().everyHours(1).create();
+  Logger.log('Pemicu tiapJam kepasang (jalan tiap jam).');
+}
 
 // ---------------------------------------------------------------------------
 function fetchSrc_() {
