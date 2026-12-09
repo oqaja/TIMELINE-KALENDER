@@ -59,8 +59,9 @@ function fetchSrc_() {
     const r = UrlFetchApp.fetch(LOADER_SRC + '?t=' + Date.now(), { muteHttpExceptions: true });
     const s = r.getResponseCode() === 200 ? r.getContentText() : '';
     if (s.indexOf('TIMELINE KALENDER') >= 0 && s.indexOf('function doPost') >= 0) {
-      CacheService.getScriptCache().put('app_src', s, LOADER_TTL);
-      saveBackup_(s);
+      saveBackup_(s); // salinan utama di Properti skrip (nggak ada batas 100KB per isi kayak cache)
+      // Cache cuma pelengkap biar cepat: maks 100KB per isi, Code.gs bisa lebih gede -> gagal di-cache juga nggak apa-apa
+      try { CacheService.getScriptCache().put('app_src', s, LOADER_TTL); } catch (e) {}
       return s;
     }
   } catch (err) {}
