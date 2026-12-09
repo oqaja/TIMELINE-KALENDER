@@ -25,7 +25,7 @@
  *              daftar '<nama>_hapus' = pilihan yang disembunyiin, mis. tim_hapus = orang yang dihapus dari daftar)
  */
 const TZ = 'Asia/Jakarta';
-const SCRIPT_VER = 20; // kalender pakai fitur baru (cek bentrok, preview per kolom) cuma kalau versi ini >= 2
+const SCRIPT_VER = 21; // kalender pakai fitur baru (cek bentrok, preview per kolom) cuma kalau versi ini >= 2
 const JENIS = { carousel: 'Desain', short: 'Video Pendek', long: 'Video Panjang', story: 'Story' };
 
 // key di kalender  ->  nama header di sheet
@@ -1063,6 +1063,119 @@ function tiapJam_() {
   try { ytLongMatch_(false); } catch (e) { console.warn('ytLongMatch_: ' + e); }
 }
 
+// ===================== KOMENTAR YOUTUBE SP (tab Data > Komentar YT) =====================
+// Komentar ditarik workflow "SP YouTube - Comments Tracker" (ops-pipeline-core) ke tab YTK_TAB di
+// spreadsheet insight. Balasan dari kalender masuk antrian YTK_Q_TAB (STATUS Antri); tombol
+// "Kirim semua balasan" nyolek workflow "SP YouTube - Kirim Balasan Komentar" (event kirim-balasan-yt).
+const YTK_TAB = 'Youtube Sp Comments', YTK_Q_TAB = 'Youtube Sp Balasan';
+const YTK_Q_HEAD = ['ID', 'COMMENT ID', 'VIDEO ID', 'KOMENTAR', 'BALASAN', 'STATUS', 'DIBUAT', 'DIKIRIM', 'REPLY ID', 'CATATAN'];
+const YTK_SCAN_ROWS = 6000; // tab komentarnya gede banget; yang dibaca cuma baris paling bawah (paling baru ditarik)
+function ytkBook_() { return SpreadsheetApp.openById(YTL_SS_ID); }
+function ytkQSheet_() {
+  const ss = ytkBook_();
+  let sh = ss.getSheetByName(YTK_Q_TAB);
+  if (!sh) { sh = ss.insertSheet(YTK_Q_TAB); sh.getRange(1, 1, 1, YTK_Q_HEAD.length).setValues([YTK_Q_HEAD]); sh.setFrozenRows(1); }
+  return sh;
+}
+function ytkQCols_(sh) {
+  const head = sh.getRange(1, 1, 1, Math.max(sh.getLastColumn(), 1)).getValues()[0].map(function (h) { return String(h).trim(); });
+  const c = {};
+  YTK_Q_HEAD.forEach(function (h) { const i = head.indexOf(h); if (i < 0) throw new Error('ytk: kolom "' + h + '" nggak ada di tab ' + YTK_Q_TAB); c[h] = i + 1; });
+  return c;
+}
+function ytkNow_() { return Utilities.formatDate(new Date(), TZ, 'yyyy-MM-dd HH:mm'); }
+function ytkWhen_(v) { // Date / "2026-08-29 14:11:26" -> {ms, s:'yyyy-MM-dd HH:mm'}
+  let d = null;
+  if (v instanceof Date) d = v;
+  else { const m = String(v || '').match(/(\d{4})-(\d{2})-(\d{2})[ T](\d{1,2}):(\d{2})/); if (m) d = new Date(m[1] + '-' + m[2] + '-' + m[3] + 'T' + ('0' + m[4]).slice(-2) + ':' + m[5] + ':00+07:00'); }
+  if (!d || isNaN(d.getTime())) return null;
+  return { ms: d.getTime(), s: Utilities.formatDate(d, TZ, 'yyyy-MM-dd HH:mm') };
+}
+function ytkQRead_(sh) {
+  const c = ytkQCols_(sh), n = sh.getLastRow() - 1;
+  if (n < 1) return [];
+  return sh.getRange(2, 1, n, sh.getLastColumn()).getDisplayValues().map(function (r, i) {
+    const g = function (h) { return String(r[c[h] - 1] || '').trim(); };
+    return { row: i + 2, id: g('ID'), cid: g('COMMENT ID'), text: g('BALASAN'), status: g('STATUS'), at: g('DIBUAT'), sent: g('DIKIRIM'), note: g('CATATAN') };
+  });
+}
+function ytkRead_(days) {
+  days = Math.min(Math.max(Number(days) || 30, 1), 120);
+  const sh = ytkBook_().getSheetByName(YTK_TAB);
+  if (!sh) throw new Error('ytk: tab "' + YTK_TAB + '" nggak ketemu di spreadsheet insight');
+  const last = sh.getLastRow(), width = Math.min(sh.getLastColumn(), 11);
+  const head = sh.getRange(1, 1, 1, width).getValues()[0].map(function (h) { return String(h).trim(); });
+  const ix = function (h) { return head.indexOf(h); };
+  const I = { vid: ix('Video ID'), title: ix('Judul Video'), cid: ix('Comment ID'), nama: ix('Nama'), text: ix('Komentar'), likes: ix('Likes'),
+    at: ix('Tanggal Komentar'), parent: ix('Parent Comment ID'), ch: ix('Dari Channel?') };
+  if (I.cid < 0 || I.text < 0) throw new Error('ytk: kolom Comment ID / Komentar nggak ketemu');
+  const start = Math.max(2, last - YTK_SCAN_ROWS + 1), vals = last >= 2 ? sh.getRange(start, 1, last - start + 1, width).getValues() : [];
+  const cut = Date.now() - days * 86400000, tops = {}, order = [], replies = {}, chNames = {};
+  const extra = String(PropertiesService.getScriptProperties().getProperty('YT_CHANNEL_NAMES') || '').split(',').map(function (x) { return x.trim(); }).filter(String);
+  extra.forEach(function (n) { chNames[n] = 1; });
+  vals.forEach(function (r) {
+    const cid = String(r[I.cid] || '').trim(); if (!cid) return;
+    const nama = String(r[I.nama] || ''), w = ytkWhen_(r[I.at]), parent = I.parent >= 0 ? String(r[I.parent] || '').trim() : '';
+    if (I.ch >= 0 && String(r[I.ch]).trim() === 'Ya') chNames[nama] = 1;
+    if (parent) { (replies[parent] = replies[parent] || []).push({ nama: nama, text: String(r[I.text] || ''), at: w ? w.s : '', ms: w ? w.ms : 0, ch: I.ch >= 0 && String(r[I.ch]).trim() === 'Ya' }); return; }
+    if (!w || w.ms < cut || tops[cid]) return;
+    tops[cid] = { id: cid, vid: String(r[I.vid] || ''), video: String(r[I.title] || ''), nama: nama, text: String(r[I.text] || ''),
+      likes: Number(r[I.likes]) || 0, at: w.s, ms: w.ms };
+    order.push(cid);
+  });
+  const q = {}; let antri = 0;
+  ytkQRead_(ytkQSheet_()).forEach(function (x) {
+    if (!x.cid) return;
+    if (x.status === 'Antri') antri++;
+    const cur = q[x.cid];
+    if (!cur || x.status === 'Antri' || cur.status !== 'Antri') q[x.cid] = x; // yang Antri menang, selain itu yang paling bawah
+  });
+  const threads = order.map(function (id) {
+    const t = tops[id], rs = (replies[id] || []).sort(function (a, b) { return a.ms - b.ms; });
+    rs.forEach(function (x) { if (chNames[x.nama]) x.ch = true; delete x.ms; });
+    t.replies = rs;
+    t.q = q[id] || null;
+    t.replied = rs.some(function (x) { return x.ch; }) || !!(t.q && t.q.status === 'Terkirim');
+    return t;
+  }).sort(function (a, b) { return b.ms - a.ms; }).slice(0, 400);
+  threads.forEach(function (t) { delete t.ms; });
+  return { threads: threads, antri: antri, days: days, channel: Object.keys(chNames), scanned: vals.length };
+}
+function ytkSave_(op) {
+  const cid = String(op.cid || '').trim(), text = String(op.text || '').trim();
+  if (!cid) throw new Error('ytk: komentar nggak dikenali');
+  if (!text) throw new Error('ytk: balasan masih kosong');
+  if (text.length > 9000) throw new Error('ytk: balasan kepanjangan');
+  const sh = ytkQSheet_(), c = ytkQCols_(sh);
+  const cur = ytkQRead_(sh).filter(function (x) { return x.cid === cid && x.status === 'Antri'; })[0];
+  if (cur) {
+    sh.getRange(cur.row, c['BALASAN']).setValue(text);
+    sh.getRange(cur.row, c['CATATAN']).setValue('');
+    return { ok: true, id: cur.id, status: 'Antri', updated: true };
+  }
+  const id = 'yr' + newId_(), row = [];
+  YTK_Q_HEAD.forEach(function (h) { row.push(''); });
+  row[c['ID'] - 1] = id; row[c['COMMENT ID'] - 1] = cid; row[c['VIDEO ID'] - 1] = String(op.vid || '');
+  row[c['KOMENTAR'] - 1] = String(op.komentar || '').slice(0, 500); row[c['BALASAN'] - 1] = text;
+  row[c['STATUS'] - 1] = 'Antri'; row[c['DIBUAT'] - 1] = ytkNow_();
+  const r = sh.getLastRow() + 1;
+  sh.getRange(r, 1, 1, row.length).setNumberFormat('@').setValues([row]); // teks polos: balasan diawali "=" / "+" nggak jadi rumus
+  return { ok: true, id: id, status: 'Antri' };
+}
+function ytkCancel_(id) {
+  const sh = ytkQSheet_(), c = ytkQCols_(sh), x = ytkQRead_(sh).filter(function (y) { return y.id === String(id || ''); })[0];
+  if (!x) throw new Error('ytk: balasan nggak ketemu, tarik ulang dulu');
+  if (x.status !== 'Antri') throw new Error('ytk: balasan statusnya "' + x.status + '", udah nggak bisa dibatalin');
+  sh.getRange(x.row, c['STATUS']).setValue('Batal');
+  return { ok: true };
+}
+function ytkSend_() {
+  const n = ytkQRead_(ytkQSheet_()).filter(function (x) { return x.status === 'Antri'; }).length;
+  if (!n) throw new Error('ytk: nggak ada balasan yang antri');
+  ghDispatch_('kirim-balasan-yt', { from: 'timeline-kalender', n: n });
+  return { ok: true, n: n };
+}
+
 // ===================== KALENDER KONTEN (DASHBOARD KULTURAMA V1) =====================
 const DASH_ID = '1raiIO1HccW7IxN9bh9BqUJ7DOHDVBN05GKRQ5xrrfeI';
 const DASH_TAB = 'KALENDER KONTEN';
@@ -1242,6 +1355,10 @@ function kkDelete_(ref) {
 function doGet(e) {
   const t0 = Date.now(), p = (e && e.parameter) || {};
   if (p.update === '1' && typeof updateSekarang === 'function') { try { updateSekarang(); } catch (err) {} }
+  if (p.ytk === '1') { // tab Komentar YT (nggak di-cache: antrian balasan harus selalu terbaru)
+    try { return out_({ ok: true, ver: SCRIPT_VER, ytk: ytkRead_(p.days), ms: Date.now() - t0 }); }
+    catch (err) { return out_({ ok: false, ver: SCRIPT_VER, error: String(err) }); }
+  }
   const useCache = !p.cek && !p.nocache && p.update !== '1';
   const key = (p.smo === '1' ? 's' + smoSrc_(p.src) + '|' : p.ins === '1' ? 'i|' : 'g|') + dataRev_() + '|' + (p.from || '') + '|' + (p.to || '');
   if (useCache) {
@@ -1440,6 +1557,9 @@ function runOp_(op) {
   else if (op.op === 'smoBrief') return smoBrief_(op.ref, op.action, op.src);
   else if (op.op === 'smoEdit') return smoEdit_(op.ref, op.fields, op.src);
   else if (op.op === 'uploadNow') return uploadNow_(op.ref, op.pf);
+  else if (op.op === 'ytkSave') return ytkSave_(op);
+  else if (op.op === 'ytkCancel') return ytkCancel_(op.id);
+  else if (op.op === 'ytkSend') return ytkSend_();
   else if (op.op === 'briefSave') return briefSave_(op.ref, op.md, op.base, op.src);
   else if (op.op === 'briefRevise') return briefRevise_(op.ref, op.note, op.src);
   else if (op.op === 'agentFb') pelLog_(PEL_SRC[smoSrc_(op.src)], op.kind, op.title, op.detail);

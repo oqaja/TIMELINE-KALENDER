@@ -92,3 +92,13 @@ Butuh `SCRIPT_VER` ≥ 6 (Loader update sendiri ±1 jam, atau Run `updateSekaran
 - **Ide SP** baca tab *Ide Konten SP* (nama lama *Ide Konten SMO* masih dikenali Apps Script). Ada tombol Bikin Brief.
 - **Ide NSP** baca tab *Ide Konten NSP* (riset tren NSP + riset material NSP). Bisa Skip / Masukin bank konten, tanpa tombol Bikin Brief.
 - Butuh Apps Script versi 7 (`SCRIPT_VER = 7`); kepakai sendiri ±1 jam setelah push, atau Run `updateSekarang`.
+
+## Komentar YT (Data → Komentar YT)
+
+Komentar YouTube channel SP 30 hari terakhir, dari tab `Youtube Sp Comments` di spreadsheet "Shoe Police - Content Insights" (ditarik workflow *SP YouTube - Comments Tracker* di `oqaja/ops-pipeline-core`).
+
+- Tulis balasan di komentar mana pun → **Simpan ke antrian** (masuk tab `Youtube Sp Balasan`, STATUS `Antri`).
+- **Kirim semua balasan** → nyolek workflow *SP YouTube - Kirim Balasan Komentar* (event `kirim-balasan-yt`, pakai `GH_DISPATCH_TOKEN` yang sama dengan "Upload sekarang"). Balasan dikirim atas nama channel SP.
+- Status: `Antri` → `Terkirim` / `Gagal` (alasan di CATATAN). Antrian bisa diedit atau dibatalin sebelum dikirim.
+- Komentar yang udah dibalas channel (dari sini atau dari YouTube Studio) otomatis ketandai "Udah dibalas".
+- Akun yang men-deploy Apps Script harus punya akses edit ke spreadsheet "Shoe Police - Content Insights".
