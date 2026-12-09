@@ -1019,6 +1019,7 @@ function ytLongMatch_(dry) {
       });
       rows.forEach(function (r) {
         if (done[r.row]) return;
+        if (d === today && !cands.length) return; // tayang hari ini & videonya belum masuk insight: wajar, bukan "perlu dicek"
         skipped.push({ row: r.row, title: r.title, date: d,
           why: !cands.length ? 'belum ada videonya di Landscape Videos (tanggal ini / H+1)'
             : (plus1 ? 'nggak ada video di tanggal ini; ' : '') + 'kandidat ' + (plus1 ? 'H+1' : 'di tanggal ini') + ' jam & judulnya beda jauh',
