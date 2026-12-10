@@ -25,7 +25,7 @@
  *              daftar '<nama>_hapus' = pilihan yang disembunyiin, mis. tim_hapus = orang yang dihapus dari daftar)
  */
 const TZ = 'Asia/Jakarta';
-const SCRIPT_VER = 21; // kalender pakai fitur baru (cek bentrok, preview per kolom) cuma kalau versi ini >= 2
+const SCRIPT_VER = 22; // kalender pakai fitur baru (cek bentrok, preview per kolom) cuma kalau versi ini >= 2
 const JENIS = { carousel: 'Desain', short: 'Video Pendek', long: 'Video Panjang', story: 'Story' };
 
 // key di kalender  ->  nama header di sheet
@@ -1670,11 +1670,13 @@ function invNextRef_(ym) {
 // Dua tab ini di sheet TIMELINE KALENDER (bukan DASHBOARD). Invoice yang disimpan ke Drive otomatis kecatet.
 // Dibaca/diubah cuma lewat PIN khusus: Properti skrip MKT_PIN (beda dari EDIT_PIN).
 const MKT_INV = 'INVOICE', MKT_PAY = 'PEMBAYARAN';
-const MKT_INV_H = ['NO INVOICE', 'TANGGAL', 'BRAND', 'PERUSAHAAN', 'PIC', 'DESKRIPSI', 'SUBTOTAL', 'DISKON', 'TOTAL', 'TERMIN', 'JATUH TEMPO', 'CATATAN', 'FILE', 'ID', 'DIBUAT'];
+const MKT_INV_H = ['NO INVOICE', 'TANGGAL', 'BRAND', 'PERUSAHAAN', 'PIC', 'DESKRIPSI', 'SUBTOTAL', 'DISKON', 'TOTAL', 'TERMIN', 'JATUH TEMPO', 'CATATAN', 'FILE', 'ID', 'DIBUAT', 'PPH'];
 const MKT_PAY_H = ['ID', 'INVOICE ID', 'TANGGAL', 'NOMINAL', 'KETERANGAN', 'DICATAT', 'JENIS']; // JENIS: kosong = transfer/uang masuk, 'PPh' = potongan pajak (ngelunasin, tapi bukan uang masuk)
-const MKT_INV_K = ['no', 'date', 'brand', 'company', 'pic', 'desc', 'sub', 'disc', 'total', 'termin', 'due', 'note', 'file', 'id', 'created'];
+const MKT_INV_K = ['no', 'date', 'brand', 'company', 'pic', 'desc', 'sub', 'disc', 'total', 'termin', 'due', 'note', 'file', 'id', 'created', 'pph']; // pph: 'Ya' = dipotong brand, 'Tidak' = disetor sendiri, kosong = belum tahu
 const MKT_PAY_K = ['id', 'inv', 'date', 'amount', 'note', 'created', 'kind'];
 // Tab ADSENSE: omset jalur AdSense per bulan (BULAN = tanggal 1 bulan itu), boleh lebih dari 1 baris per bulan (per channel)
+// Tab PENGELUARAN: uang keluar (sekarang: PPh yang disetor sendiri). MASA = bulan pajak (YYYY-MM).
+const MKT_EXP = 'PENGELUARAN', MKT_EXP_H = ['ID', 'TANGGAL', 'KATEGORI', 'JENIS', 'MASA', 'NOMINAL', 'INVOICE ID', 'KETERANGAN', 'BUKTI', 'DICATAT'], MKT_EXP_K = ['id', 'date', 'cat', 'kind', 'masa', 'amount', 'inv', 'note', 'file', 'created'];
 const MKT_ADS = 'ADSENSE', MKT_ADS_H = ['BULAN', 'NOMINAL', 'SUMBER', 'KETERANGAN', 'ID', 'DICATAT'], MKT_ADS_K = ['date', 'amount', 'src', 'note', 'id', 'created'];
 function mktPinCheck_(pin) {
   const want = PropertiesService.getScriptProperties().getProperty('MKT_PIN');
@@ -1707,7 +1709,7 @@ function mktRows_(name, head, keys) {
   v.forEach(function (r, i) {
     if (!String(r[keys.indexOf('id')]).trim()) return;
     const o = { row: i + 2 };
-    keys.forEach(function (k, j) { o[k] = (k === 'date' || k === 'due' || k === 'created') ? mktDate_(r[j]) : (['sub', 'disc', 'total', 'amount'].indexOf(k) >= 0 ? mktNum_(r[j]) : String(r[j]).trim()); });
+    keys.forEach(function (k, j) { if (k === 'masa') { o[k] = r[j] instanceof Date ? Utilities.formatDate(r[j], TZ, 'yyyy-MM') : String(r[j]).trim().slice(0, 7); return; } o[k] = (k === 'date' || k === 'due' || k === 'created') ? mktDate_(r[j]) : (['sub', 'disc', 'total', 'amount'].indexOf(k) >= 0 ? mktNum_(r[j]) : String(r[j]).trim()); });
     out.push(o);
   });
   return out;
@@ -1725,6 +1727,7 @@ function mktWrite_(name, head, keys, row, rec) {
     const v = rec[k];
     if (v == null) return '';
     if (['sub', 'disc', 'total', 'amount'].indexOf(k) >= 0) return v === '' ? '' : mktNum_(v);
+    if (k === 'masa') return v ? "'" + String(v).slice(0, 7) : ''; // teks, biar Sheets nggak ngubah jadi tanggal
     if ((k === 'date' || k === 'due') && /^\d{4}-\d{2}-\d{2}$/.test(String(v))) { const p = String(v).split('-'); return new Date(+p[0], +p[1] - 1, +p[2]); }
     return String(v);
   });
@@ -1747,7 +1750,7 @@ function mktOp_(op) {
   const now = Utilities.formatDate(new Date(), TZ, 'yyyy-MM-dd');
   switch (op.op) {
     case 'mktRead':
-      return { ok: true, ver: SCRIPT_VER, inv: mktRows_(MKT_INV, MKT_INV_H, MKT_INV_K), pay: mktRows_(MKT_PAY, MKT_PAY_H, MKT_PAY_K), ads: mktRows_(MKT_ADS, MKT_ADS_H, MKT_ADS_K) };
+      return { ok: true, ver: SCRIPT_VER, inv: mktRows_(MKT_INV, MKT_INV_H, MKT_INV_K), pay: mktRows_(MKT_PAY, MKT_PAY_H, MKT_PAY_K), ads: mktRows_(MKT_ADS, MKT_ADS_H, MKT_ADS_K), exp: mktRows_(MKT_EXP, MKT_EXP_H, MKT_EXP_K) };
     case 'mktInvSave': {
       const r = op.rec || {};
       let row = r.id ? mktFind_(MKT_INV, MKT_INV_H, MKT_INV_K, 'id', r.id) : -1;
@@ -1755,6 +1758,7 @@ function mktOp_(op) {
       if ((row < 0 || r.total != null) && !(mktNum_(r.total) > 0)) throw new Error('mkt_total: total tagihan wajib diisi');
       const rec = {};
       ['no', 'date', 'brand', 'company', 'pic', 'desc', 'sub', 'disc', 'total', 'termin', 'due', 'note'].forEach(function (k) { if (r[k] != null) rec[k] = r[k]; });
+      if (r.pph != null) rec.pph = r.pph === 'Ya' || r.pph === 'Tidak' ? r.pph : '';
       if (row < 0) { rec.id = r.id || ('inv' + Date.now().toString(36)); rec.created = now; if (rec.sub == null || rec.sub === '') rec.sub = rec.total; }
       // upload invoice lama (pendataan): file PDF/gambar disimpan ke folder invoice di Drive, link-nya masuk kolom FILE
       if (op.file && op.file.data) {
@@ -1803,6 +1807,32 @@ function mktOp_(op) {
     case 'mktAdsDelete': {
       const row = mktFind_(MKT_ADS, MKT_ADS_H, MKT_ADS_K, 'id', op.id);
       if (row > 0) mktTab_(MKT_ADS, MKT_ADS_H).deleteRow(row);
+      return { ok: true };
+    }
+    case 'mktExpSave': {
+      const r = op.rec || {};
+      if (!(mktNum_(r.amount) > 0)) throw new Error('mkt_exp: nominal wajib diisi');
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(String(r.date || ''))) throw new Error('mkt_exp: tanggal bayar wajib diisi');
+      if (r.inv && mktFind_(MKT_INV, MKT_INV_H, MKT_INV_K, 'id', r.inv) < 0) throw new Error('mkt_inv: invoice-nya nggak ketemu');
+      let row = r.id ? mktFind_(MKT_EXP, MKT_EXP_H, MKT_EXP_K, 'id', r.id) : -1;
+      const rec = { date: r.date, cat: r.cat || 'Pajak', kind: r.kind || 'PPh', masa: String(r.masa || r.date).slice(0, 7), amount: r.amount, inv: r.inv || '', note: String(r.note || '').slice(0, 500) };
+      if (op.file && op.file.data) {
+        const nm = String(op.file.name || 'bukti').replace(/[\\/:*?"<>|]+/g, '_').trim() || 'bukti';
+        const bytes = Utilities.base64Decode(String(op.file.data).replace(/^data:[^,]*,/, ''));
+        if (bytes.length > 15 * 1024 * 1024) throw new Error('mkt_file: file kegedean (maks 15 MB)');
+        const par = invoiceFolder_(), it = par.getFoldersByName('BUKTI PAJAK'), fd = it.hasNext() ? it.next() : par.createFolder('BUKTI PAJAK');
+        rec.file = fd.createFile(Utilities.newBlob(bytes, String(op.file.mime || 'application/pdf'), nm)).getUrl();
+      }
+      if (row < 0) {
+        rec.id = r.id || ('exp' + Date.now().toString(36)); rec.created = now;
+        if (mktFind_(MKT_EXP, MKT_EXP_H, MKT_EXP_K, 'id', rec.id) > 0) return { ok: true, id: rec.id, dup: true };
+      }
+      mktWrite_(MKT_EXP, MKT_EXP_H, MKT_EXP_K, row, rec);
+      return { ok: true, id: rec.id || r.id, file: rec.file || '' };
+    }
+    case 'mktExpDelete': {
+      const row = mktFind_(MKT_EXP, MKT_EXP_H, MKT_EXP_K, 'id', op.id);
+      if (row > 0) mktTab_(MKT_EXP, MKT_EXP_H).deleteRow(row);
       return { ok: true };
     }
     case 'mktCheck': return { ok: true, ver: SCRIPT_VER };
