@@ -186,6 +186,11 @@ b.g{color:#11734b}b.r{color:#c0392b}
 .mku-pay{margin-top:10px;display:grid;gap:6px}.mku-pay>span{font-size:12px;font-weight:700;color:var(--muted)}.mku-seg{display:flex;gap:4px;background:#f3f1ea;border-radius:99px;padding:3px}.mku-seg button{flex:1;border:0;background:none;border-radius:99px;padding:7px 4px;font:inherit;font-weight:700;font-size:13px;cursor:pointer;color:#555}.mku-seg button.on{background:#111;color:#fff}
 .mku-pr{display:grid;grid-template-columns:1fr 1fr;gap:6px}.mku-pr input{font:inherit;font-size:16px;border:1px solid var(--line);border-radius:10px;padding:8px 10px;min-width:0}.mku-pr input[hidden]{display:none}.mku-pr:has(input[hidden]){grid-template-columns:1fr}
 @media(max-width:700px){.mku-g{grid-template-columns:1fr}.mku-pv{position:static}.mku-pv img{max-height:240px}.mku-ld{height:120px}}.mk-card p{font-size:12px;color:var(--muted);margin:2px 0 8px}
+.mk-cash{cursor:pointer}.mk-cash:hover{border-color:#111}.mk-cash u{text-decoration:none;font-weight:700;color:#111}
+.mk-pn{font-weight:600;text-transform:none;letter-spacing:0;margin-left:4px;color:var(--muted)}.mk-pl{max-height:228px;overflow:auto;margin-right:-6px;padding-right:6px;overscroll-behavior:contain}.mk-pl .mk-due small.mut{grid-column:auto;display:inline;font-size:11px}
+.mk-cm{max-width:520px}.mk-ct{display:block;font:800 26px var(--head);margin:-4px 0 6px}.mk-cs{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:10px}.mk-cs span{background:#f3f1ea;border-radius:99px;padding:4px 10px;font-size:12px;color:#555}.mk-cs b{color:#111;margin-left:3px}
+.mk-cl{display:grid;max-height:56vh;overflow:auto}.mk-cr{display:grid;grid-template-columns:54px 1fr auto;gap:8px;align-items:center;padding:8px 2px;border-top:1px dashed var(--line);cursor:pointer;font-size:13px}.mk-cr:hover{background:#faf9f5}.mk-cr.ad{cursor:default}
+.mk-cr .d{font-size:12px;color:var(--muted)}.mk-cr .t{min-width:0}.mk-cr .t b{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.mk-cr .t small{font-size:11.5px;color:var(--muted)}.mk-cr .t em{font-style:normal;color:#8a5a00;font-weight:700}.mk-cr .a{white-space:nowrap}.mk-cr.ad .a{color:#2552c9}
 .mk-due{display:grid;grid-template-columns:1fr auto;gap:0 8px;padding:6px 0;border-top:1px dashed var(--line);cursor:pointer;font-size:13px}.mk-due small{grid-column:1/-1;font-size:11.5px;color:var(--muted)}.late{color:#c0392b!important;font-weight:700}
 .mk-list{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:10px}
 .mk-it{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:12px 14px;display:flex;flex-direction:column;gap:8px;cursor:pointer}.mk-it:hover{border-color:#bbb}
@@ -2172,15 +2177,16 @@ function renderMkt(){
     <div class="mk-mon"><button class="icon" id="mkPrev" aria-label="Bulan sebelumnya">‹</button><b>${M==='all'?'Semua bulan':sowMLbl(M)}</b><button class="icon" id="mkNext" aria-label="Bulan berikutnya">›</button><span class="chip-f${M==='all'?' on':''}" id="mkAll">Semua</span></div>
     <div class="mk-tiles">
       <div class="big"><span>Omset ${M==='all'?'total':'bulan ini'}</span><b>${rpx(S.tot+adsM)}</b><small>Marketing ${rpShort(S.tot)} (${inM.length} invoice) · AdSense ${rpShort(adsM)}</small></div>
-      <div><span>Udah dibayar</span><b class="g">${rpx(S.paid)}</b><small>${S.tot?Math.round(S.paid/S.tot*100):0}% dari omset marketing</small></div>
+      <div><span>Udah dibayar</span><b class="g">${rpx(S.paid)}</b><small>${S.tot?Math.round(S.paid/S.tot*100):0}% dari invoice ${M==='all'?'':'bulan ini'}, kapan pun bayarnya</small></div>
       <div><span>Kurang</span><b class="r">${rpx(S.rest)}</b><small>${S.belum} belum bayar · ${S.dp} DP</small></div>
-      <div><span>Uang masuk ${M==='all'?'':'bulan ini'}</span><b>${rpx(cashIn)}</b><small>pembayaran klien${M==='all'?'':' bulan ini'} + AdSense</small></div></div>
+      <div class="mk-cash" id="mkCash" role="button" tabindex="0"><span>Uang masuk ${M==='all'?'':'bulan ini'}</span><b>${rpx(cashIn)}</b><small>pembayaran klien${M==='all'?'':' bulan ini'} + AdSense · <u>lihat rincian ›</u></small></div></div>
     <div class="mk-row">
       <div class="mk-card"><div class="mk-bh"><h4>Omset ${rN} bulan terakhir</h4><span class="mk-rng">${[3,6,12].map(n=>`<button data-rng="${n}"${n===rN?' class="on"':''}>${n} bln</button>`).join('')}</span></div>
         <div class="mk-rt">Total <b>${rpx(bars.reduce((a,b)=>a+b.tot+b.ads,0))}</b> <small>· marketing ${rpShort(bars.reduce((a,b)=>a+b.tot,0))} · AdSense ${rpShort(bars.reduce((a,b)=>a+b.ads,0))} · rata-rata ${rpShort(bars.reduce((a,b)=>a+b.tot+b.ads,0)/rN)}/bln</small></div><div class="mk-bars n${rN}">${bars.map(b=>`<div class="mk-b${b.m===M?' on':''}" data-m="${b.m}" title="${esc(sowMLbl(b.m))}: marketing ${rpx(b.tot)} (dibayar ${rpx(b.paid)}) · AdSense ${rpx(b.ads)}"><div class="mk-bc"><div class="mk-sk" style="height:${(b.tot+b.ads)/mx*100}%">${b.ads?`<u style="flex:${b.ads}"></u>`:''}${b.tot?`<i style="flex:${b.tot}"><em style="height:${b.paid/b.tot*100}%"></em></i>`:''}</div></div><b>${b.tot+b.ads?rpShort(b.tot+b.ads):'–'}</b><span>${BULAN[+b.m.slice(5)-1].slice(0,3)}${rN===12&&b.m.slice(5)==='01'?' '+b.m.slice(2,4):''}</span></div>`).join('')}</div>
         <div class="mk-lg"><span><i class="o"></i>Marketing</span><span><i class="p"></i>Udah dibayar</span><span><i class="a"></i>AdSense</span></div></div>
-      <div class="mk-card"><h4>Total piutang</h4><b class="mk-pi">${rpx(allRest)}</b><p>Sisa tagihan dari semua invoice yang belum lunas, semua bulan.</p>
-        ${all.filter(i=>i.rest>0).sort((a,b)=>(a.due||'9').localeCompare(b.due||'9')).slice(0,4).map(i=>`<div class="mk-due" data-id="${esc(i.id)}"><span>${esc(i.brand||i.company)}</span><b>${rpx(i.rest)}</b>${i.due?`<small class="${i.due<todayKey?'late':''}">${i.due<todayKey?'telat · ':''}${esc(fmtDate(i.due).replace(/^\w+, /,''))}</small>`:''}</div>`).join('')}</div>
+      ${(()=>{const pl=all.filter(i=>i.rest>0).sort((a,b)=>(a.due||'9').localeCompare(b.due||'9')||b.rest-a.rest);
+        return `<div class="mk-card"><h4>Total piutang${pl.length?` <small class="mk-pn">${pl.length} tagihan</small>`:''}</h4><b class="mk-pi">${rpx(allRest)}</b><p>Sisa tagihan dari semua invoice yang belum lunas, semua bulan.</p>
+        <div class="mk-pl">${pl.map(i=>`<div class="mk-due" data-id="${esc(i.id)}"><span>${esc(i.brand||i.company)} <small class="mut">· inv ${esc(sowMLbl(mktMon(i.date)).replace(/(\w{3})\w*/,'$1'))}</small></span><b>${rpx(i.rest)}</b>${i.due?`<small class="${i.due<todayKey?'late':''}">${i.due<todayKey?'telat · ':'jatuh tempo '}${esc(fmtDate(i.due).replace(/^\w+, /,''))}</small>`:''}</div>`).join('')||'<p>Semua tagihan udah lunas 🎉</p>'}</div></div>`})()}
       <div class="mk-card mk-ads"><h4>AdSense ${M==='all'?'· semua bulan':'· '+esc(sowMLbl(M))}</h4><b class="mk-ab">${rpx(adsM)}</b>
         ${adsIn.sort((a,b)=>b.date.localeCompare(a.date)).slice(0,M==='all'?6:8).map(a=>`<div class="mk-due" data-ads="${esc(a.id)}"><span>${esc(a.src||'AdSense')}${M==='all'?` <small class="mut">· ${esc(sowMLbl(mktMon(a.date)))}</small>`:''}</span><b>${rpx(a.amount)}</b>${a.note?`<small>${esc(a.note)}</small>`:''}</div>`).join('')||'<p>Belum ada catatan AdSense bulan ini.</p>'}
         <button class="mk-adb" id="mkAdsAdd">＋ Catat AdSense${M==='all'?'':' '+esc(BULAN[+M.slice(5)-1])}</button></div></div>
@@ -2194,6 +2200,7 @@ function renderMkt(){
   v.querySelector('#mkPrev').onclick=()=>shift(-1);v.querySelector('#mkNext').onclick=()=>shift(1);
   v.querySelector('#mkAll').onclick=()=>{MKT.m=MKT.m==='all'?todayKey.slice(0,7):'all';renderMkt()};
   v.querySelectorAll('.mk-b').forEach(b=>b.onclick=()=>{MKT.m=b.dataset.m;renderMkt()});
+  {const c=v.querySelector('#mkCash');c.onclick=()=>mktCash(M);c.onkeydown=e=>{if(e.key==='Enter')mktCash(M)}}
   v.querySelectorAll('[data-rng]').forEach(b=>b.onclick=()=>{MKT.rng=+b.dataset.rng;try{localStorage.setItem('sp-mkt-rng',MKT.rng)}catch(e){}renderMkt()});
   v.querySelectorAll('[data-f]').forEach(c=>c.onclick=()=>{MKT.f=c.dataset.f;renderMkt()});
   const qi=v.querySelector('#mkQ');qi.oninput=()=>{MKT.q=qi.value;clearTimeout(MKT.qt);MKT.qt=setTimeout(()=>{renderMkt();const n=document.getElementById('mkQ');if(n){n.focus();n.setSelectionRange(n.value.length,n.value.length)}},250)};
@@ -2207,6 +2214,29 @@ function renderMkt(){
   v.querySelector('#mkAdsAdd').onclick=()=>mktAds(null);
   v.querySelectorAll('[data-ads]').forEach(el=>el.onclick=()=>mktAds((MKT.data.ads||[]).find(a=>a.id===el.dataset.ads)));
   v.querySelectorAll('.mk-it,.mk-due[data-id]').forEach(el=>el.onclick=()=>mktOpen(el.dataset.id));
+}
+
+// rincian "Uang masuk": semua pembayaran yang tanggal bayarnya di bulan itu (dari invoice bulan mana pun) + AdSense
+function mktCash(M){
+  const all=mktCalc(),byId=Object.fromEntries(all.map(i=>[i.id,i])),inM=d=>M==='all'||mktMon(d)===M;
+  const pays=MKT.data.pay.filter(p=>inM(p.date)).sort((a,b)=>b.date.localeCompare(a.date)||(+b.amount)-(+a.amount));
+  const ads=(MKT.data.ads||[]).filter(a=>inM(a.date));
+  const lbl=p=>{const i=byId[p.inv];if(!i)return p.note||'Pembayaran';const k=i.pays.findIndex(x=>x.id===p.id),n=i.pays.length,
+    lunas=i.pays.slice(0,k+1).reduce((a,x)=>a+(+x.amount||0),0)>=(+i.total||0);
+    return p.note||(n===1&&lunas?'Lunas':k===0?'DP':lunas?'Pelunasan':'Termin '+(k+1))};
+  const sum=l=>l.reduce((a,x)=>a+(+x.amount||0),0);
+  const same=pays.filter(p=>byId[p.inv]&&M!=='all'&&mktMon(byId[p.inv].date)===M),old=pays.filter(p=>!same.includes(p));
+  const w=document.createElement('div');w.className='back show';w.style.zIndex=61;
+  w.innerHTML=`<div class="modal mk-cm"><h3>Uang masuk ${M==='all'?'· semua bulan':esc(sowMLbl(M))}</h3>
+    <b class="mk-ct">${rpx(sum(pays)+sum(ads))}</b>
+    <div class="mk-cs">${M!=='all'?`<span>Invoice bulan ini <b>${rpShort(sum(same))}</b></span><span>Invoice bulan sebelumnya <b>${rpShort(sum(old))}</b></span>`:`<span>Pembayaran klien <b>${rpShort(sum(pays))}</b></span>`}<span>AdSense <b>${rpShort(sum(ads))}</b></span></div>
+    <div class="mk-cl">${pays.map(p=>{const i=byId[p.inv]||{},beda=M!=='all'&&i.date&&mktMon(i.date)!==M;
+      return `<div class="mk-cr" data-id="${esc(p.inv)}"><span class="d">${esc((([y,m,d])=>+d+' '+BULAN[+m-1].slice(0,3)+(M==='all'?' '+y.slice(2):''))(p.date.split('-')))}</span><span class="t"><b>${esc(i.brand||i.company||'Invoice dihapus')}</b><small>${esc(lbl(p))}${i.no?' · '+esc(i.no):''}${beda?` · <em>invoice ${esc(sowMLbl(mktMon(i.date)))}</em>`:''}</small></span><b class="a">${rpx(p.amount)}</b></div>`}).join('')}
+      ${ads.map(a=>`<div class="mk-cr ad"><span class="d">${esc(M==='all'?sowMLbl(mktMon(a.date)):'AdSense')}</span><span class="t"><b>${esc(a.src||'AdSense')}</b><small>AdSense${a.note?' · '+esc(a.note):''}</small></span><b class="a">${rpx(a.amount)}</b></div>`).join('')}
+      ${!pays.length&&!ads.length?'<p class="mut">Belum ada uang masuk di bulan ini.</p>':''}</div>
+    <div class="row"><span class="sp"></span><button id="mcX">Tutup</button></div></div>`;
+  document.body.appendChild(w);const close=()=>w.remove();w.onclick=e=>{if(e.target===w)close()};w.querySelector('#mcX').onclick=close;
+  w.querySelectorAll('.mk-cr[data-id]').forEach(r=>r.onclick=()=>{if(!byId[r.dataset.id])return;close();mktOpen(r.dataset.id)});
 }
 function mktOpen(id){
   const i=mktCalc().find(x=>x.id===id);if(!i)return;
