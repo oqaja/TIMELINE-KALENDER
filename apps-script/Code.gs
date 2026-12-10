@@ -1671,9 +1671,9 @@ function invNextRef_(ym) {
 // Dibaca/diubah cuma lewat PIN khusus: Properti skrip MKT_PIN (beda dari EDIT_PIN).
 const MKT_INV = 'INVOICE', MKT_PAY = 'PEMBAYARAN';
 const MKT_INV_H = ['NO INVOICE', 'TANGGAL', 'BRAND', 'PERUSAHAAN', 'PIC', 'DESKRIPSI', 'SUBTOTAL', 'DISKON', 'TOTAL', 'TERMIN', 'JATUH TEMPO', 'CATATAN', 'FILE', 'ID', 'DIBUAT'];
-const MKT_PAY_H = ['ID', 'INVOICE ID', 'TANGGAL', 'NOMINAL', 'KETERANGAN', 'DICATAT'];
+const MKT_PAY_H = ['ID', 'INVOICE ID', 'TANGGAL', 'NOMINAL', 'KETERANGAN', 'DICATAT', 'JENIS']; // JENIS: kosong = transfer/uang masuk, 'PPh' = potongan pajak (ngelunasin, tapi bukan uang masuk)
 const MKT_INV_K = ['no', 'date', 'brand', 'company', 'pic', 'desc', 'sub', 'disc', 'total', 'termin', 'due', 'note', 'file', 'id', 'created'];
-const MKT_PAY_K = ['id', 'inv', 'date', 'amount', 'note', 'created'];
+const MKT_PAY_K = ['id', 'inv', 'date', 'amount', 'note', 'created', 'kind'];
 // Tab ADSENSE: omset jalur AdSense per bulan (BULAN = tanggal 1 bulan itu), boleh lebih dari 1 baris per bulan (per channel)
 const MKT_ADS = 'ADSENSE', MKT_ADS_H = ['BULAN', 'NOMINAL', 'SUMBER', 'KETERANGAN', 'ID', 'DICATAT'], MKT_ADS_K = ['date', 'amount', 'src', 'note', 'id', 'created'];
 function mktPinCheck_(pin) {
@@ -1689,6 +1689,9 @@ function mktTab_(name, head) {
     s = SpreadsheetApp.getActive().insertSheet(name);
     s.getRange(1, 1, 1, head.length).setValues([head]).setFontWeight('bold').setBackground('#111111').setFontColor('#ffffff');
     s.setFrozenRows(1);
+  } else if (s.getLastColumn() < head.length) { // kolom baru (mis. JENIS) ditambahin ke tab lama
+    const w = s.getLastColumn();
+    s.getRange(1, w + 1, 1, head.length - w).setValues([head.slice(w)]).setFontWeight('bold').setBackground('#111111').setFontColor('#ffffff');
   }
   return s;
 }
@@ -1779,7 +1782,7 @@ function mktOp_(op) {
       if (!(mktNum_(p.amount) > 0)) throw new Error('mkt_amount: nominal pembayaran wajib diisi');
       const id = p.id || ('pay' + Date.now().toString(36));
       if (mktFind_(MKT_PAY, MKT_PAY_H, MKT_PAY_K, 'id', id) > 0) return { ok: true, id: id, dup: true };
-      mktWrite_(MKT_PAY, MKT_PAY_H, MKT_PAY_K, -1, { id: id, inv: p.inv, date: p.date || now, amount: p.amount, note: p.note || '', created: now });
+      mktWrite_(MKT_PAY, MKT_PAY_H, MKT_PAY_K, -1, { id: id, inv: p.inv, date: p.date || now, amount: p.amount, note: p.note || '', created: now, kind: p.kind === 'pph' ? 'PPh' : '' });
       return { ok: true, id: id };
     }
     case 'mktPayDelete': {
